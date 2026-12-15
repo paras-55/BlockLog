@@ -21,30 +21,27 @@
       --accent: #2ea043;
       --accent-bright: #39d353;
       --today-ring: #58a6ff;
+      --target-line: #f0883e;
       --box-off: #1f242e;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      display: flex;
-      justify-content: center;
-      align-items: flex-start;
+    html, body {
+      width: 100%;
       min-height: 100vh;
-      padding: 20px 14px;
+      background: var(--card);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
     .app-shell {
       width: 100%;
-      max-width: 1040px;
+      min-height: 100vh;
       background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 18px;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+      padding: 18px 24px 14px;
+      display: flex;
+      flex-direction: column;
     }
 
     /* Top Header */
@@ -73,7 +70,7 @@
     }
 
     .brand-title {
-      font-size: 18px;
+      font-size: 19px;
       font-weight: 700;
       letter-spacing: -0.2px;
     }
@@ -88,7 +85,7 @@
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 5px 10px;
+      padding: 6px 12px;
       font-size: 12px;
       color: var(--muted);
       display: flex;
@@ -109,7 +106,7 @@
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 8px 12px;
+      padding: 8px 14px;
       margin-bottom: 12px;
     }
 
@@ -147,8 +144,8 @@
       border: 1px solid var(--border);
       color: var(--today-ring);
       border-radius: 6px;
-      padding: 4px 10px;
-      font-size: 11px;
+      padding: 4px 12px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
     }
@@ -162,7 +159,7 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       background: var(--bg);
-      margin-bottom: 14px;
+      margin-bottom: 12px;
       scrollbar-width: thin;
       scrollbar-color: var(--border) var(--bg);
     }
@@ -170,13 +167,12 @@
     .matrix-table {
       border-collapse: separate;
       border-spacing: 0;
-      width: max-content;
-      min-width: 100%;
+      width: 100%;
     }
 
     .matrix-table th,
     .matrix-table td {
-      padding: 6px 4px;
+      padding: 7px 3px;
       text-align: center;
       border-bottom: 1px solid rgba(38, 44, 58, 0.55);
     }
@@ -192,9 +188,9 @@
       z-index: 2;
       background: var(--bg);
       text-align: left !important;
-      padding: 8px 12px !important;
-      min-width: 165px;
-      max-width: 205px;
+      padding: 8px 14px !important;
+      min-width: 185px;
+      max-width: 230px;
       border-right: 1px solid var(--border);
     }
 
@@ -211,8 +207,8 @@
     /* Date Headers on Top */
     .date-th {
       background: var(--surface);
-      min-width: 34px;
-      padding: 6px 3px !important;
+      min-width: 31px;
+      padding: 6px 2px !important;
       border-bottom: 1px solid var(--border) !important;
     }
 
@@ -245,7 +241,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
+      gap: 8px;
     }
 
     .task-name {
@@ -268,7 +264,7 @@
       font-size: 10px;
       color: var(--muted);
       background: var(--surface);
-      padding: 2px 5px;
+      padding: 2px 6px;
       border-radius: 4px;
     }
 
@@ -325,16 +321,16 @@
     /* Add Activity Row */
     .add-row {
       display: flex;
-      gap: 6px;
-      margin-bottom: 16px;
+      gap: 8px;
+      margin-bottom: 14px;
     }
 
     .add-row input,
-    .weight-form input {
+    .weight-controls input {
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 8px 11px;
+      padding: 8px 12px;
       color: var(--text);
       font-size: 13px;
       outline: none;
@@ -342,7 +338,7 @@
 
     .add-row input { flex: 1; }
     .add-row input:focus,
-    .weight-form input:focus { border-color: var(--today-ring); }
+    .weight-controls input:focus { border-color: var(--today-ring); }
 
     .btn {
       background: var(--accent);
@@ -358,13 +354,31 @@
 
     .btn:hover { background: #26893b; }
 
-    /* Weight Tracker & Point Graph Card */
+    .sec-btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .sec-btn:hover { border-color: var(--target-line); color: var(--target-line); }
+
+    /* Full-Height Expanding Weight Tracker & Point Graph Card */
     .weight-card {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 14px;
-      margin-bottom: 14px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+      min-height: 230px;
     }
 
     .weight-header {
@@ -384,7 +398,7 @@
     }
 
     .weight-title {
-      font-size: 14px;
+      font-size: 15px;
       font-weight: 600;
     }
 
@@ -399,13 +413,14 @@
       background: var(--surface);
       border: 1px solid var(--border);
       color: var(--muted);
-      padding: 3px 8px;
+      padding: 3px 9px;
       border-radius: 6px;
     }
 
     .w-badge strong { color: var(--text); }
     .w-badge.pos strong { color: #f85149; }
     .w-badge.neg strong { color: var(--accent-bright); }
+    .w-badge.goal strong { color: var(--target-line); }
 
     .range-tabs {
       display: flex;
@@ -422,7 +437,7 @@
       color: var(--muted);
       font-size: 11px;
       font-weight: 600;
-      padding: 4px 8px;
+      padding: 4px 10px;
       border-radius: 5px;
       cursor: pointer;
     }
@@ -432,29 +447,54 @@
       color: var(--text);
     }
 
-    .weight-form {
+    .weight-controls {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
       margin-bottom: 12px;
     }
 
-    .weight-form input[type="date"] {
+    .weight-form,
+    .target-form {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .weight-controls input[type="date"] {
       color-scheme: dark;
       font-size: 12px;
     }
 
-    .weight-form input[type="number"] {
-      width: 135px;
+    .weight-controls input[type="number"] {
+      width: 130px;
     }
 
+    .clear-target-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+      padding: 4px 6px;
+    }
+
+    .clear-target-btn:hover { color: #f85149; }
+
     .chart-box {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
       position: relative;
       width: 100%;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 10px 10px 6px;
+      padding: 10px 12px 8px;
+      min-height: 150px;
     }
 
     .chart-tip {
@@ -469,9 +509,17 @@
 
     .chart-tip strong { color: var(--accent-bright); }
 
+    #weightChartWrap {
+      flex: 1;
+      display: flex;
+      width: 100%;
+      min-height: 130px;
+    }
+
     .weight-svg {
       width: 100%;
-      height: 165px;
+      height: 100%;
+      min-height: 140px;
       display: block;
       overflow: visible;
     }
@@ -497,6 +545,7 @@
 
     /* Footer Sync Bar */
     .footer {
+      margin-top: auto;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -585,18 +634,21 @@
 
     @keyframes pulse { from { opacity: 0.35; } to { opacity: 1; } }
 
-    @media (max-width: 600px) {
+    @media (max-width: 768px) {
+      .app-shell {
+        padding: 14px 12px 12px;
+      }
       .sticky-col {
-        min-width: 132px;
-        max-width: 148px;
-        padding: 7px 9px !important;
+        min-width: 136px;
+        max-width: 154px;
+        padding: 7px 10px !important;
       }
       .day-box {
         width: 26px;
         height: 26px;
       }
-      .weight-form input[type="number"] {
-        flex: 1;
+      .weight-controls input[type="number"] {
+        width: 115px;
       }
     }
   </style>
@@ -632,7 +684,7 @@
       <button class="today-btn" id="jumpTodayBtn">Today</button>
     </div>
 
-    <!-- Month-Wise Box Matrix (Dates on Top, Tasks on Left) -->
+    <!-- Month-Wise Box Matrix -->
     <div class="matrix-scroll" id="matrixScroll">
       <table class="matrix-table" id="matrixTable"></table>
     </div>
@@ -651,6 +703,8 @@
           <div class="weight-badges">
             <span class="w-badge">Latest: <strong id="wLatest">—</strong></span>
             <span class="w-badge" id="wDeltaBadge">Change: <strong id="wDelta">—</strong></span>
+            <span class="w-badge goal">Target: <strong id="wTargetBadge">—</strong></span>
+            <span class="w-badge" id="wToGoalBadge" style="display:none;">To Target: <strong id="wToGoal">—</strong></span>
           </div>
         </div>
 
@@ -661,16 +715,23 @@
         </div>
       </div>
 
-      <form class="weight-form" id="weightForm">
-        <input type="date" id="weightDateInput" required />
-        <input type="number" id="weightValInput" step="0.1" min="20" max="350" placeholder="Weight (kg)" required />
-        <button type="submit" class="btn">Log Weight</button>
-      </form>
+      <div class="weight-controls">
+        <form class="weight-form" id="weightForm">
+          <input type="date" id="weightDateInput" required />
+          <input type="number" id="weightValInput" step="0.1" min="20" max="350" placeholder="Weight (kg)" required />
+          <button type="submit" class="btn">Log Weight</button>
+        </form>
+
+        <form class="target-form" id="targetForm">
+          <input type="number" id="targetWeightInput" step="0.1" min="20" max="350" placeholder="Target (kg)" />
+          <button type="submit" class="sec-btn">Set Target</button>
+          <button type="button" class="clear-target-btn" id="clearTargetBtn" title="Remove target weight" style="display:none;">✕</button>
+        </form>
+      </div>
 
       <div class="chart-box">
         <div class="chart-tip" id="chartTip">
-          <span>Tap or hover a point to inspect</span>
-          <span id="chartRangeInfo"></span>
+          <span>Log your first weight above to plot your progress</span>
         </div>
         <div id="weightChartWrap"></div>
       </div>
@@ -722,11 +783,13 @@
         { id: "t3", label: "Solve DSA problem" }
       ],
       history: {},
-      weights: {}
+      weights: {},
+      targetWeight: null
     };
 
     let state = JSON.parse(localStorage.getItem(LOCAL_KEY)) || defaultState;
     if (!state.weights) state.weights = {};
+    if (typeof state.targetWeight !== "number") state.targetWeight = null;
 
     let syncConfig = JSON.parse(localStorage.getItem(SYNC_KEY)) || { token: "", gistId: "" };
     let syncTimeout = null;
@@ -736,8 +799,10 @@
     let viewYear = now.getFullYear();
     let viewMonth = now.getMonth();
 
-    // Default weight date picker to today
     document.getElementById("weightDateInput").value = localDateKey();
+    if (state.targetWeight !== null) {
+      document.getElementById("targetWeightInput").value = state.targetWeight;
+    }
 
     function updateSyncUI(status, message) {
       document.getElementById("syncDot").className = "sync-dot " + status;
@@ -803,8 +868,10 @@
               state = {
                 tasks: cloudData.tasks,
                 history: cloudData.history,
-                weights: cloudData.weights || {}
+                weights: cloudData.weights || {},
+                targetWeight: typeof cloudData.targetWeight === "number" ? cloudData.targetWeight : null
               };
+              document.getElementById("targetWeightInput").value = state.targetWeight !== null ? state.targetWeight : "";
               localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
               render(false);
               renderWeightChart();
@@ -855,6 +922,12 @@
 
     function deleteWeight(dateKey) {
       delete state.weights[dateKey];
+      saveLocal();
+    }
+
+    function setTargetWeight(value) {
+      const num = Math.round(parseFloat(value) * 10) / 10;
+      state.targetWeight = isNaN(num) ? null : num;
       saveLocal();
     }
 
@@ -1018,22 +1091,31 @@
       const latestEl = document.getElementById("wLatest");
       const deltaEl = document.getElementById("wDelta");
       const deltaBadge = document.getElementById("wDeltaBadge");
+      const targetBadgeEl = document.getElementById("wTargetBadge");
+      const toGoalBadge = document.getElementById("wToGoalBadge");
+      const toGoalEl = document.getElementById("wToGoal");
+      const clearTargetBtn = document.getElementById("clearTargetBtn");
+
+      const hasTarget = typeof state.targetWeight === "number" && !isNaN(state.targetWeight);
+      targetBadgeEl.textContent = hasTarget ? `${state.targetWeight.toFixed(1)} kg` : "—";
+      clearTargetBtn.style.display = hasTarget ? "inline-block" : "none";
 
       const allEntries = Object.entries(state.weights)
         .filter(([, v]) => typeof v === "number" && !isNaN(v))
         .sort((a, b) => a[0].localeCompare(b[0]));
 
-      if (allEntries.length === 0) {
+      if (allEntries.length === 0 && !hasTarget) {
         latestEl.textContent = "—";
         deltaEl.textContent = "—";
         deltaBadge.className = "w-badge";
-        tipEl.innerHTML = `<span>Log your first weight above to plot your progress</span>`;
+        toGoalBadge.style.display = "none";
+        tipEl.innerHTML = `<span>Log your first weight or set a target weight above to plot your progress</span>`;
         wrap.innerHTML = "";
         return;
       }
 
       let entries = allEntries;
-      if (weightRangeDays > 0) {
+      if (weightRangeDays > 0 && allEntries.length > 0) {
         const cutoff = new Date();
         cutoff.setDate(cutoff.getDate() - weightRangeDays);
         const cutoffKey = localDateKey(cutoff);
@@ -1041,39 +1123,62 @@
         if (filtered.length > 0) entries = filtered;
       }
 
-      const firstVal = entries[0][1];
-      const lastEntry = entries[entries.length - 1];
-      const lastVal = lastEntry[1];
-      const diff = Math.round((lastVal - firstVal) * 10) / 10;
+      if (entries.length > 0) {
+        const firstVal = entries[0][1];
+        const lastVal = entries[entries.length - 1][1];
+        const diff = Math.round((lastVal - firstVal) * 10) / 10;
 
-      latestEl.textContent = `${lastVal} kg`;
-      if (entries.length < 2) {
-        deltaEl.textContent = "0.0 kg";
-        deltaBadge.className = "w-badge";
+        latestEl.textContent = `${lastVal.toFixed(1)} kg`;
+        if (entries.length < 2) {
+          deltaEl.textContent = "0.0 kg";
+          deltaBadge.className = "w-badge";
+        } else {
+          const sign = diff > 0 ? "+" : "";
+          deltaEl.textContent = `${sign}${diff.toFixed(1)} kg`;
+          deltaBadge.className = "w-badge " + (diff > 0 ? "pos" : diff < 0 ? "neg" : "");
+        }
+
+        if (hasTarget) {
+          const rem = Math.round((lastVal - state.targetWeight) * 10) / 10;
+          toGoalBadge.style.display = "inline-block";
+          if (Math.abs(rem) < 0.05) {
+            toGoalEl.textContent = "Reached!";
+            toGoalBadge.className = "w-badge neg";
+          } else {
+            const sign = rem > 0 ? "+" : "";
+            toGoalEl.textContent = `${sign}${rem.toFixed(1)} kg`;
+            toGoalBadge.className = "w-badge";
+          }
+        } else {
+          toGoalBadge.style.display = "none";
+        }
       } else {
-        const sign = diff > 0 ? "+" : "";
-        deltaEl.textContent = `${sign}${diff.toFixed(1)} kg`;
-        deltaBadge.className = "w-badge " + (diff > 0 ? "pos" : diff < 0 ? "neg" : "");
+        latestEl.textContent = "—";
+        deltaEl.textContent = "—";
+        deltaBadge.className = "w-badge";
+        toGoalBadge.style.display = "none";
       }
 
       // SVG Point Graph Geometry
-      const W = 720;
-      const H = 165;
-      const padL = 42;
-      const padR = 18;
-      const padT = 16;
+      const W = 1000;
+      const H = 200;
+      const padL = 46;
+      const padR = 22;
+      const padT = 18;
       const padB = 26;
       const plotW = W - padL - padR;
       const plotH = H - padT - padB;
 
       const vals = entries.map(e => e[1]);
+      if (hasTarget) vals.push(state.targetWeight);
+
       let minV = Math.min(...vals);
       let maxV = Math.max(...vals);
       if (minV === maxV) {
-        minV -= 1;
-        maxV += 1;
+        minV -= 1.5;
+        maxV += 1.5;
       } else {
-        const margin = (maxV - minV) * 0.15;
+        const margin = (maxV - minV) * 0.16;
         minV -= margin;
         maxV += margin;
       }
@@ -1097,18 +1202,29 @@
         const gy = padT + (1 - (gVal - minV) / (maxV - minV)) * plotH;
         return `
           <line x1="${padL}" y1="${gy.toFixed(1)}" x2="${W - padR}" y2="${gy.toFixed(1)}" stroke="#262c3a" stroke-dasharray="3,3" stroke-width="1" />
-          <text x="${padL - 6}" y="${(gy + 3).toFixed(1)}" fill="#8b949e" font-size="10" text-anchor="end">${gVal.toFixed(1)}</text>
+          <text x="${padL - 8}" y="${(gy + 3.5).toFixed(1)}" fill="#8b949e" font-size="11" text-anchor="end">${gVal.toFixed(1)}</text>
         `;
       }).join("");
 
-      const startLabel = entries[0][0].slice(5);
-      const endLabel = entries[entries.length - 1][0].slice(5);
-      const xLabelsSvg = points.length === 1
-        ? `<text x="${points[0].x.toFixed(1)}" y="${H - 6}" fill="#8b949e" font-size="10" text-anchor="middle">${startLabel}</text>`
-        : `
-          <text x="${padL}" y="${H - 6}" fill="#8b949e" font-size="10" text-anchor="start">${startLabel}</text>
-          <text x="${W - padR}" y="${H - 6}" fill="#8b949e" font-size="10" text-anchor="end">${endLabel}</text>
+      let targetLineSvg = "";
+      if (hasTarget) {
+        const ty = padT + (1 - (state.targetWeight - minV) / (maxV - minV)) * plotH;
+        const labelY = ty < padT + 16 ? ty + 14 : ty - 6;
+        targetLineSvg = `
+          <line x1="${padL}" y1="${ty.toFixed(1)}" x2="${W - padR}" y2="${ty.toFixed(1)}" stroke="#f0883e" stroke-dasharray="6,4" stroke-width="1.8" />
+          <text x="${W - padR}" y="${labelY.toFixed(1)}" fill="#f0883e" font-size="11" font-weight="600" text-anchor="end">Target: ${state.targetWeight.toFixed(1)} kg</text>
         `;
+      }
+
+      let xLabelsSvg = "";
+      if (entries.length === 1) {
+        xLabelsSvg = `<text x="${points[0].x.toFixed(1)}" y="${H - 6}" fill="#8b949e" font-size="11" text-anchor="middle">${entries[0][0].slice(5)}</text>`;
+      } else if (entries.length > 1) {
+        xLabelsSvg = `
+          <text x="${padL}" y="${H - 6}" fill="#8b949e" font-size="11" text-anchor="start">${entries[0][0].slice(5)}</text>
+          <text x="${W - padR}" y="${H - 6}" fill="#8b949e" font-size="11" text-anchor="end">${entries[entries.length - 1][0].slice(5)}</text>
+        `;
+      }
 
       const circlesSvg = points.map((p, idx) => `
         <circle
@@ -1134,14 +1250,20 @@
           ${gridSvg}
           ${xLabelsSvg}
           ${areaStr ? `<polygon points="${areaStr}" fill="url(#wAreaGrad)" />` : ""}
+          ${targetLineSvg}
           ${points.length > 1 ? `<polyline fill="none" stroke="#2ea043" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" points="${polylineStr}" />` : ""}
           ${circlesSvg}
         </svg>
       `;
 
+      if (points.length === 0) {
+        tipEl.innerHTML = `<span>Target set at <strong style="color:#f0883e;">${state.targetWeight.toFixed(1)} kg</strong> — log a weight entry to start plotting</span>`;
+        return;
+      }
+
       const showPointInfo = (p) => {
         tipEl.innerHTML = `
-          <span>Selected: <strong>${p.date} — ${p.val} kg</strong></span>
+          <span>Selected: <strong>${p.date} — ${p.val.toFixed(1)} kg</strong></span>
           <button type="button" class="del-weight-btn" id="delWeightPointBtn">Delete entry</button>
         `;
         document.getElementById("delWeightPointBtn").onclick = () => deleteWeight(p.date);
@@ -1157,7 +1279,7 @@
       });
     }
 
-    // Weight Form & Range Tabs
+    // Weight & Target Forms
     document.getElementById("weightForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const d = document.getElementById("weightDateInput").value;
@@ -1167,6 +1289,17 @@
         document.getElementById("weightValInput").value = "";
       }
     });
+
+    document.getElementById("targetForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const tVal = document.getElementById("targetWeightInput").value;
+      setTargetWeight(tVal);
+    });
+
+    document.getElementById("clearTargetBtn").onclick = () => {
+      document.getElementById("targetWeightInput").value = "";
+      setTargetWeight("");
+    };
 
     document.querySelectorAll("#rangeTabs .range-tab").forEach(btn => {
       btn.onclick = () => {

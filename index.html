@@ -3,39 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Consistency Block</title>
+  <title>BlockLog</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="./icon.png" />
-  <link rel="apple-touch-icon" href="./icon.png" /> 
+  <link rel="apple-touch-icon" href="./icon.png" />
   <meta name="theme-color" content="#0f1115" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <style>
-    .title-group {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.app-logo {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  object-fit: cover;
-  border: 1px solid var(--border);
-}
     :root {
       --bg: #0f1115;
       --card: #161a22;
+      --surface: #1b202b;
       --border: #262c3a;
       --text: #e6edf3;
       --muted: #8b949e;
       --accent: #2ea043;
-      --lvl-0: #1f242e;
-      --lvl-1: #0e4429;
-      --lvl-2: #006d32;
-      --lvl-3: #26a641;
-      --lvl-4: #39d353;
+      --accent-bright: #39d353;
+      --today-ring: #58a6ff;
+      --box-off: #1f242e;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -46,168 +32,470 @@
       color: var(--text);
       display: flex;
       justify-content: center;
-      align-items: center;
+      align-items: flex-start;
       min-height: 100vh;
-      padding: 16px;
+      padding: 20px 14px;
     }
 
-    .widget {
+    .app-shell {
       width: 100%;
-      max-width: 390px;
+      max-width: 1040px;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 18px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
     }
 
-    .header {
+    /* Top Header */
+    .top-bar {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
-      align-items: baseline;
-      margin-bottom: 14px;
-    }
-
-    .title { font-size: 17px; font-weight: 600; }
-    .date-label { font-size: 12px; color: var(--muted); }
-
-    .stats {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-bottom: 16px;
-    }
-
-    .stat-box {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px 10px;
-      text-align: center;
-    }
-
-    .stat-val { font-size: 16px; font-weight: 700; color: var(--lvl-4); }
-    .stat-lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
-
-    .heatmap-wrap {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-      margin-bottom: 16px;
-    }
-
-    .heatmap-header {
-      display: flex;
-      justify-content: space-between;
-      font-size: 11px;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-
-    .heatmap {
-      display: grid;
-      grid-template-rows: repeat(7, 1fr);
-      grid-auto-flow: column;
-      gap: 4px;
-      justify-content: space-between;
-    }
-
-    .cell {
-      width: 14px;
-      height: 14px;
-      border-radius: 3px;
-      background: var(--lvl-0);
-      transition: transform 0.1s ease;
-    }
-
-    .cell:hover { transform: scale(1.2); outline: 1px solid var(--text); }
-    .cell.today { outline: 1.5px solid #58a6ff; }
-    .lvl-1 { background: var(--lvl-1); }
-    .lvl-2 { background: var(--lvl-2); }
-    .lvl-3 { background: var(--lvl-3); }
-    .lvl-4 { background: var(--lvl-4); }
-
-    .task-list {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin-bottom: 14px;
-    }
-
-    .task-item {
-      display: flex;
       align-items: center;
-      justify-content: space-between;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 11px 12px;
-      cursor: pointer;
-      user-select: none;
+      gap: 12px;
+      margin-bottom: 14px;
     }
 
-    .task-left {
+    .brand {
       display: flex;
       align-items: center;
       gap: 10px;
-      flex: 1;
     }
 
-    .task-item input[type="checkbox"] {
-      accent-color: var(--accent);
-      width: 18px;
-      height: 18px;
+    .brand-logo {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .brand-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.2px;
+    }
+
+    .pills {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .pill strong {
+      color: var(--accent-bright);
+      font-weight: 700;
+    }
+
+    /* Month Navigation Bar */
+    .month-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin-bottom: 12px;
+    }
+
+    .month-nav {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nav-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .nav-btn:hover { border-color: var(--today-ring); }
+
+    .month-label {
+      font-size: 14px;
+      font-weight: 600;
+      min-width: 130px;
+      text-align: center;
+    }
+
+    .today-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--today-ring);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 600;
       cursor: pointer;
     }
 
-    .task-item.done .task-text {
-      text-decoration: line-through;
+    .today-btn:hover { background: rgba(88, 166, 255, 0.1); }
+
+    /* Month-Wise Matrix Table */
+    .matrix-scroll {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg);
+      margin-bottom: 14px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) var(--bg);
+    }
+
+    .matrix-table {
+      border-collapse: separate;
+      border-spacing: 0;
+      width: max-content;
+      min-width: 100%;
+    }
+
+    .matrix-table th,
+    .matrix-table td {
+      padding: 6px 4px;
+      text-align: center;
+      border-bottom: 1px solid rgba(38, 44, 58, 0.55);
+    }
+
+    .matrix-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* Sticky Left Column for Task Names */
+    .sticky-col {
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      background: var(--bg);
+      text-align: left !important;
+      padding: 8px 12px !important;
+      min-width: 165px;
+      max-width: 205px;
+      border-right: 1px solid var(--border);
+    }
+
+    .matrix-table thead .sticky-col {
+      z-index: 3;
+      background: var(--surface);
+      font-size: 11px;
+      font-weight: 600;
       color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    /* Date Headers on Top */
+    .date-th {
+      background: var(--surface);
+      min-width: 34px;
+      padding: 6px 3px !important;
+      border-bottom: 1px solid var(--border) !important;
+    }
+
+    .date-num {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.2;
+    }
+
+    .date-day {
+      display: block;
+      font-size: 9px;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .date-th.is-today {
+      background: rgba(88, 166, 255, 0.14);
+    }
+
+    .date-th.is-today .date-num,
+    .date-th.is-today .date-day {
+      color: var(--today-ring);
+    }
+
+    /* Task Row Label */
+    .task-cell-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .task-name {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .task-meta {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .task-count {
+      font-size: 10px;
+      color: var(--muted);
+      background: var(--surface);
+      padding: 2px 5px;
+      border-radius: 4px;
     }
 
     .del-btn {
       background: none;
       border: none;
       color: var(--muted);
-      font-size: 16px;
+      font-size: 14px;
       cursor: pointer;
-      padding: 0 6px;
+      padding: 0 3px;
+      line-height: 1;
     }
 
     .del-btn:hover { color: #f85149; }
 
+    /* Interactive Day Boxes (Solid Green, No Checkmark) */
+    .box-cell.is-today {
+      background: rgba(88, 166, 255, 0.06);
+    }
+
+    .day-box {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 1px solid #2d3446;
+      background: var(--box-off);
+      cursor: pointer;
+      display: inline-block;
+      transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease;
+      vertical-align: middle;
+    }
+
+    .day-box:hover {
+      transform: scale(1.1);
+      border-color: var(--muted);
+    }
+
+    .box-cell.is-today .day-box:not(.checked) {
+      border-color: rgba(88, 166, 255, 0.65);
+    }
+
+    .day-box.checked {
+      background: var(--accent);
+      border-color: var(--accent-bright);
+    }
+
+    .empty-msg {
+      padding: 24px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    /* Add Activity Row */
     .add-row {
       display: flex;
       gap: 6px;
-      margin-bottom: 14px;
+      margin-bottom: 16px;
     }
 
-    .add-row input {
-      flex: 1;
+    .add-row input,
+    .weight-form input {
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 9px 10px;
+      padding: 8px 11px;
       color: var(--text);
       font-size: 13px;
       outline: none;
     }
 
-    .add-row input:focus { border-color: #58a6ff; }
+    .add-row input { flex: 1; }
+    .add-row input:focus,
+    .weight-form input:focus { border-color: var(--today-ring); }
 
     .btn {
       background: var(--accent);
       color: #fff;
       border: none;
       border-radius: 8px;
-      padding: 9px 14px;
+      padding: 8px 14px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
     }
 
+    .btn:hover { background: #26893b; }
+
+    /* Weight Tracker & Point Graph Card */
+    .weight-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .weight-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .weight-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .weight-title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .weight-badges {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .w-badge {
+      font-size: 11px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    .w-badge strong { color: var(--text); }
+    .w-badge.pos strong { color: #f85149; }
+    .w-badge.neg strong { color: var(--accent-bright); }
+
+    .range-tabs {
+      display: flex;
+      gap: 4px;
+      background: var(--surface);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .range-tab {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .range-tab.active {
+      background: var(--card);
+      color: var(--text);
+    }
+
+    .weight-form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .weight-form input[type="date"] {
+      color-scheme: dark;
+      font-size: 12px;
+    }
+
+    .weight-form input[type="number"] {
+      width: 135px;
+    }
+
+    .chart-box {
+      position: relative;
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 10px 6px;
+    }
+
+    .chart-tip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      min-height: 16px;
+    }
+
+    .chart-tip strong { color: var(--accent-bright); }
+
+    .weight-svg {
+      width: 100%;
+      height: 165px;
+      display: block;
+      overflow: visible;
+    }
+
+    .w-point {
+      cursor: pointer;
+      transition: r 0.12s ease;
+    }
+
+    .w-point:hover {
+      r: 6;
+    }
+
+    .del-weight-btn {
+      background: none;
+      border: none;
+      color: #f85149;
+      font-size: 11px;
+      cursor: pointer;
+      text-decoration: underline;
+      margin-left: 8px;
+    }
+
+    /* Footer Sync Bar */
     .footer {
       display: flex;
       justify-content: space-between;
@@ -231,7 +519,7 @@
       background: #8b949e;
     }
 
-    .sync-dot.synced { background: var(--lvl-4); }
+    .sync-dot.synced { background: var(--accent-bright); }
     .sync-dot.syncing { background: #d29922; animation: pulse 0.9s infinite alternate; }
     .sync-dot.error { background: #f85149; }
 
@@ -246,6 +534,7 @@
 
     .link-btn:hover { color: var(--text); }
 
+    /* Sync Modal */
     .modal {
       display: none;
       position: fixed;
@@ -262,7 +551,7 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 18px;
-      max-width: 340px;
+      max-width: 350px;
       width: 100%;
     }
 
@@ -295,55 +584,106 @@
     }
 
     @keyframes pulse { from { opacity: 0.35; } to { opacity: 1; } }
+
+    @media (max-width: 600px) {
+      .sticky-col {
+        min-width: 132px;
+        max-width: 148px;
+        padding: 7px 9px !important;
+      }
+      .day-box {
+        width: 26px;
+        height: 26px;
+      }
+      .weight-form input[type="number"] {
+        flex: 1;
+      }
+    }
   </style>
 </head>
 <body>
-  <div class="widget">
-    <div class="header">
-  <div class="title-group">
-    <img src="./icon.png" alt="Consistency Block Logo" class="app-logo" />
-    <div class="title">Daily Consistency</div>
-  </div>
-  <div class="date-label" id="todayLabel"></div>
-</div>
+  <div class="app-shell">
+    <!-- Top Header & Stats -->
+    <div class="top-bar">
+      <div class="brand">
+        <img
+          src="./icon.png"
+          alt="BlockLog"
+          class="brand-logo"
+          onerror="this.style.display='none'"
+        />
+        <div class="brand-title">BlockLog</div>
+      </div>
 
-    <div class="stats">
-      <div class="stat-box">
-        <div class="stat-val" id="todayPct">0%</div>
-        <div class="stat-lbl">Today</div>
-      </div>
-      <div class="stat-box">
-        <div class="stat-val" id="streakVal">0d</div>
-        <div class="stat-lbl">Streak</div>
-      </div>
-      <div class="stat-box">
-        <div class="stat-val" id="activeDaysVal">0</div>
-        <div class="stat-lbl">Active (12w)</div>
+      <div class="pills">
+        <div class="pill">Today <strong id="todayPct">0%</strong></div>
+        <div class="pill">Streak <strong id="streakVal">0d</strong></div>
+        <div class="pill">Month <strong id="monthPct">0%</strong></div>
       </div>
     </div>
 
-    <div class="heatmap-wrap">
-      <div class="heatmap-header">
-        <span>Last 12 Weeks</span>
-        <span id="hoverTip">Tap/hover a square</span>
+    <!-- Month Switcher -->
+    <div class="month-bar">
+      <div class="month-nav">
+        <button class="nav-btn" id="prevMonthBtn" title="Previous Month">‹</button>
+        <div class="month-label" id="monthLabel">December 2026</div>
+        <button class="nav-btn" id="nextMonthBtn" title="Next Month">›</button>
       </div>
-      <div class="heatmap" id="heatmap"></div>
+      <button class="today-btn" id="jumpTodayBtn">Today</button>
     </div>
 
-    <ul class="task-list" id="taskList"></ul>
+    <!-- Month-Wise Box Matrix (Dates on Top, Tasks on Left) -->
+    <div class="matrix-scroll" id="matrixScroll">
+      <table class="matrix-table" id="matrixTable"></table>
+    </div>
 
+    <!-- Add Activity Form -->
     <form class="add-row" id="addForm">
-      <input type="text" id="newTaskInput" placeholder="Add daily habit or task..." required />
-      <button type="submit" class="btn">Add</button>
+      <input type="text" id="newTaskInput" placeholder="Add new activity or habit..." required />
+      <button type="submit" class="btn">+ Add</button>
     </form>
 
+    <!-- Daily Weight Tracker & Point Graph -->
+    <div class="weight-card">
+      <div class="weight-header">
+        <div class="weight-title-group">
+          <div class="weight-title">Weight Trend</div>
+          <div class="weight-badges">
+            <span class="w-badge">Latest: <strong id="wLatest">—</strong></span>
+            <span class="w-badge" id="wDeltaBadge">Change: <strong id="wDelta">—</strong></span>
+          </div>
+        </div>
+
+        <div class="range-tabs" id="rangeTabs">
+          <button type="button" class="range-tab active" data-days="30">30D</button>
+          <button type="button" class="range-tab" data-days="90">90D</button>
+          <button type="button" class="range-tab" data-days="0">ALL</button>
+        </div>
+      </div>
+
+      <form class="weight-form" id="weightForm">
+        <input type="date" id="weightDateInput" required />
+        <input type="number" id="weightValInput" step="0.1" min="20" max="350" placeholder="Weight (kg)" required />
+        <button type="submit" class="btn">Log Weight</button>
+      </form>
+
+      <div class="chart-box">
+        <div class="chart-tip" id="chartTip">
+          <span>Tap or hover a point to inspect</span>
+          <span id="chartRangeInfo"></span>
+        </div>
+        <div id="weightChartWrap"></div>
+      </div>
+    </div>
+
+    <!-- Sync Footer -->
     <div class="footer">
       <div class="sync-status">
         <div class="sync-dot" id="syncDot"></div>
         <span id="syncText">Local-only</span>
       </div>
       <div>
-        <button class="link-btn" id="manualSyncBtn" style="margin-right: 8px;">Refresh</button>
+        <button class="link-btn" id="manualSyncBtn" style="margin-right: 10px;">Refresh</button>
         <button class="link-btn" id="openSettings">Sync Setup</button>
       </div>
     </div>
@@ -377,27 +717,37 @@
 
     const defaultState = {
       tasks: [
-        { id: "t1", label: "Code / build for 90 mins" },
-        { id: "t2", label: "Workout or 10k steps" },
-        { id: "t3", label: "Review notes / DSA problem" }
+        { id: "t1", label: "Code / build 90m" },
+        { id: "t2", label: "Workout / 10k steps" },
+        { id: "t3", label: "Solve DSA problem" }
       ],
-      history: {}
+      history: {},
+      weights: {}
     };
 
     let state = JSON.parse(localStorage.getItem(LOCAL_KEY)) || defaultState;
+    if (!state.weights) state.weights = {};
+
     let syncConfig = JSON.parse(localStorage.getItem(SYNC_KEY)) || { token: "", gistId: "" };
     let syncTimeout = null;
+    let weightRangeDays = 30;
+
+    const now = new Date();
+    let viewYear = now.getFullYear();
+    let viewMonth = now.getMonth();
+
+    // Default weight date picker to today
+    document.getElementById("weightDateInput").value = localDateKey();
 
     function updateSyncUI(status, message) {
-      const dot = document.getElementById("syncDot");
-      const text = document.getElementById("syncText");
-      dot.className = "sync-dot " + status;
-      text.textContent = message;
+      document.getElementById("syncDot").className = "sync-dot " + status;
+      document.getElementById("syncText").textContent = message;
     }
 
     function saveLocal() {
       localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
-      render();
+      render(false);
+      renderWeightChart();
       triggerCloudSync();
     }
 
@@ -422,7 +772,7 @@
         });
 
         if (response.ok) {
-          updateSyncUI("synced", "Synced");
+          updateSyncUI("synced", "Synced to GitHub Gist");
         } else {
           updateSyncUI("error", "Auth/Gist error");
         }
@@ -450,12 +800,16 @@
           if (file && file.content) {
             const cloudData = JSON.parse(file.content);
             if (cloudData.tasks && cloudData.history) {
-              state = cloudData;
+              state = {
+                tasks: cloudData.tasks,
+                history: cloudData.history,
+                weights: cloudData.weights || {}
+              };
               localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
-              render();
-              updateSyncUI("synced", "Synced");
+              render(false);
+              renderWeightChart();
+              updateSyncUI("synced", "Synced to GitHub Gist");
             } else {
-              // Seed an empty Gist on first-time connection
               await pushToCloud();
             }
           }
@@ -472,11 +826,10 @@
       syncTimeout = setTimeout(pushToCloud, 800);
     }
 
-    function toggleTask(taskId) {
-      const key = localDateKey();
-      const done = new Set(state.history[key] || []);
+    function toggleTaskOnDate(taskId, dateKey) {
+      const done = new Set(state.history[dateKey] || []);
       done.has(taskId) ? done.delete(taskId) : done.add(taskId);
-      state.history[key] = [...done];
+      state.history[dateKey] = [...done];
       saveLocal();
     }
 
@@ -490,6 +843,18 @@
       for (const day in state.history) {
         state.history[day] = state.history[day].filter(id => id !== taskId);
       }
+      saveLocal();
+    }
+
+    function logWeight(dateKey, value) {
+      const num = Math.round(parseFloat(value) * 10) / 10;
+      if (!dateKey || isNaN(num)) return;
+      state.weights[dateKey] = num;
+      saveLocal();
+    }
+
+    function deleteWeight(dateKey) {
+      delete state.weights[dateKey];
       saveLocal();
     }
 
@@ -512,87 +877,333 @@
       return streak;
     }
 
-    function render() {
+    function render(scrollToToday = false) {
       const todayKey = localDateKey();
-      document.getElementById("todayLabel").textContent = new Date().toLocaleDateString(undefined, {
-        weekday: "short", month: "short", day: "numeric"
-      });
+      const totalTasks = state.tasks.length;
 
       const doneToday = new Set(state.history[todayKey] || []);
-      const totalTasks = state.tasks.length;
-      const pct = totalTasks ? Math.round((doneToday.size / totalTasks) * 100) : 0;
-
-      document.getElementById("todayPct").textContent = `${pct}%`;
+      const todayPct = totalTasks ? Math.round((doneToday.size / totalTasks) * 100) : 0;
+      document.getElementById("todayPct").textContent = `${todayPct}%`;
       document.getElementById("streakVal").textContent = `${computeStreak()}d`;
 
-      const listEl = document.getElementById("taskList");
-      listEl.innerHTML = "";
-      state.tasks.forEach(task => {
-        const isDone = doneToday.has(task.id);
-        const li = document.createElement("li");
-        li.className = "task-item" + (isDone ? " done" : "");
-
-        const left = document.createElement("div");
-        left.className = "task-left";
-        left.onclick = () => toggleTask(task.id);
-
-        const cb = document.createElement("input");
-        cb.type = "checkbox";
-        cb.checked = isDone;
-
-        const span = document.createElement("span");
-        span.className = "task-text";
-        span.textContent = task.label;
-
-        left.append(cb, span);
-
-        const del = document.createElement("button");
-        del.className = "del-btn";
-        del.textContent = "×";
-        del.onclick = (e) => { e.stopPropagation(); deleteTask(task.id); };
-
-        li.append(left, del);
-        listEl.appendChild(li);
+      const monthDate = new Date(viewYear, viewMonth, 1);
+      document.getElementById("monthLabel").textContent = monthDate.toLocaleDateString(undefined, {
+        month: "long",
+        year: "numeric"
       });
 
-      const heatmapEl = document.getElementById("heatmap");
-      const hoverTip = document.getElementById("hoverTip");
-      heatmapEl.innerHTML = "";
+      const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+      const table = document.getElementById("matrixTable");
+      table.innerHTML = "";
 
-      const today = new Date();
-      const totalCells = 84;
-      const start = new Date(today);
-      start.setDate(today.getDate() - (totalCells - 1));
-      start.setDate(start.getDate() - start.getDay());
-
-      let activeDays = 0;
-      const cursor = new Date(start);
-
-      while (cursor <= today) {
-        const k = localDateKey(cursor);
-        const count = (state.history[k] || []).length;
-        if (count > 0) activeDays++;
-
-        const cell = document.createElement("div");
-        cell.className = "cell" + (k === todayKey ? " today" : "");
-
-        if (count > 0 && totalTasks > 0) {
-          const ratio = count / totalTasks;
-          const level = ratio >= 1 ? 4 : ratio >= 0.66 ? 3 : ratio >= 0.33 ? 2 : 1;
-          cell.classList.add(`lvl-${level}`);
-        }
-
-        const showTip = () => { hoverTip.textContent = `${k}: ${count}/${totalTasks} done`; };
-        cell.addEventListener("mouseenter", showTip);
-        cell.addEventListener("click", showTip);
-
-        heatmapEl.appendChild(cell);
-        cursor.setDate(cursor.getDate() + 1);
+      if (totalTasks === 0) {
+        table.innerHTML = `<tr><td class="empty-msg">No activities yet. Add your first daily habit below.</td></tr>`;
+        document.getElementById("monthPct").textContent = "0%";
+        return;
       }
 
-      document.getElementById("activeDaysVal").textContent = activeDays;
+      const thead = document.createElement("thead");
+      const headRow = document.createElement("tr");
+
+      const cornerTh = document.createElement("th");
+      cornerTh.className = "sticky-col";
+      cornerTh.textContent = "Activity";
+      headRow.appendChild(cornerTh);
+
+      const dayNames = ["S", "M", "T", "W", "T", "F", "S"];
+      const dateKeys = [];
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const cellDate = new Date(viewYear, viewMonth, d);
+        const key = localDateKey(cellDate);
+        dateKeys.push(key);
+
+        const th = document.createElement("th");
+        th.className = "date-th" + (key === todayKey ? " is-today" : "");
+        if (key === todayKey) th.id = "todayColHeader";
+
+        const numSpan = document.createElement("span");
+        numSpan.className = "date-num";
+        numSpan.textContent = d;
+
+        const daySpan = document.createElement("span");
+        daySpan.className = "date-day";
+        daySpan.textContent = dayNames[cellDate.getDay()];
+
+        th.append(numSpan, daySpan);
+        headRow.appendChild(th);
+      }
+
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+
+      const tbody = document.createElement("tbody");
+      let monthCompletedBoxes = 0;
+
+      state.tasks.forEach(task => {
+        const tr = document.createElement("tr");
+
+        const nameTd = document.createElement("td");
+        nameTd.className = "sticky-col";
+
+        let taskMonthCount = 0;
+        dateKeys.forEach(k => {
+          if ((state.history[k] || []).includes(task.id)) taskMonthCount++;
+        });
+        monthCompletedBoxes += taskMonthCount;
+
+        const inner = document.createElement("div");
+        inner.className = "task-cell-inner";
+
+        const titleSpan = document.createElement("span");
+        titleSpan.className = "task-name";
+        titleSpan.textContent = task.label;
+        titleSpan.title = task.label;
+
+        const meta = document.createElement("div");
+        meta.className = "task-meta";
+
+        const countBadge = document.createElement("span");
+        countBadge.className = "task-count";
+        countBadge.textContent = `${taskMonthCount}/${daysInMonth}`;
+
+        const delBtn = document.createElement("button");
+        delBtn.className = "del-btn";
+        delBtn.textContent = "×";
+        delBtn.title = "Delete activity";
+        delBtn.onclick = () => deleteTask(task.id);
+
+        meta.append(countBadge, delBtn);
+        inner.append(titleSpan, meta);
+        nameTd.appendChild(inner);
+        tr.appendChild(nameTd);
+
+        dateKeys.forEach(dateKey => {
+          const td = document.createElement("td");
+          td.className = "box-cell" + (dateKey === todayKey ? " is-today" : "");
+
+          const isChecked = (state.history[dateKey] || []).includes(task.id);
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "day-box" + (isChecked ? " checked" : "");
+          btn.title = `${task.label} • ${dateKey}`;
+          btn.onclick = () => toggleTaskOnDate(task.id, dateKey);
+
+          td.appendChild(btn);
+          tr.appendChild(td);
+        });
+
+        tbody.appendChild(tr);
+      });
+
+      table.appendChild(tbody);
+
+      const totalPossible = totalTasks * daysInMonth;
+      const monthPct = totalPossible ? Math.round((monthCompletedBoxes / totalPossible) * 100) : 0;
+      document.getElementById("monthPct").textContent = `${monthPct}%`;
+
+      if (scrollToToday) {
+        const todayHeader = document.getElementById("todayColHeader");
+        const scroller = document.getElementById("matrixScroll");
+        if (todayHeader && scroller) {
+          const offset = todayHeader.offsetLeft - scroller.clientWidth / 2;
+          scroller.scrollTo({ left: Math.max(0, offset), behavior: "smooth" });
+        }
+      }
     }
 
+    function renderWeightChart() {
+      const wrap = document.getElementById("weightChartWrap");
+      const tipEl = document.getElementById("chartTip");
+      const latestEl = document.getElementById("wLatest");
+      const deltaEl = document.getElementById("wDelta");
+      const deltaBadge = document.getElementById("wDeltaBadge");
+
+      const allEntries = Object.entries(state.weights)
+        .filter(([, v]) => typeof v === "number" && !isNaN(v))
+        .sort((a, b) => a[0].localeCompare(b[0]));
+
+      if (allEntries.length === 0) {
+        latestEl.textContent = "—";
+        deltaEl.textContent = "—";
+        deltaBadge.className = "w-badge";
+        tipEl.innerHTML = `<span>Log your first weight above to plot your progress</span>`;
+        wrap.innerHTML = "";
+        return;
+      }
+
+      let entries = allEntries;
+      if (weightRangeDays > 0) {
+        const cutoff = new Date();
+        cutoff.setDate(cutoff.getDate() - weightRangeDays);
+        const cutoffKey = localDateKey(cutoff);
+        const filtered = allEntries.filter(([d]) => d >= cutoffKey);
+        if (filtered.length > 0) entries = filtered;
+      }
+
+      const firstVal = entries[0][1];
+      const lastEntry = entries[entries.length - 1];
+      const lastVal = lastEntry[1];
+      const diff = Math.round((lastVal - firstVal) * 10) / 10;
+
+      latestEl.textContent = `${lastVal} kg`;
+      if (entries.length < 2) {
+        deltaEl.textContent = "0.0 kg";
+        deltaBadge.className = "w-badge";
+      } else {
+        const sign = diff > 0 ? "+" : "";
+        deltaEl.textContent = `${sign}${diff.toFixed(1)} kg`;
+        deltaBadge.className = "w-badge " + (diff > 0 ? "pos" : diff < 0 ? "neg" : "");
+      }
+
+      // SVG Point Graph Geometry
+      const W = 720;
+      const H = 165;
+      const padL = 42;
+      const padR = 18;
+      const padT = 16;
+      const padB = 26;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      const vals = entries.map(e => e[1]);
+      let minV = Math.min(...vals);
+      let maxV = Math.max(...vals);
+      if (minV === maxV) {
+        minV -= 1;
+        maxV += 1;
+      } else {
+        const margin = (maxV - minV) * 0.15;
+        minV -= margin;
+        maxV += margin;
+      }
+
+      const points = entries.map(([date, val], i) => {
+        const x = entries.length === 1
+          ? padL + plotW / 2
+          : padL + (i / (entries.length - 1)) * plotW;
+        const y = padT + (1 - (val - minV) / (maxV - minV)) * plotH;
+        return { date, val, x, y };
+      });
+
+      const polylineStr = points.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+      const areaStr = points.length > 1
+        ? `${points[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} ${polylineStr} ${points[points.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)}`
+        : "";
+
+      const midV = (minV + maxV) / 2;
+      const gridLevels = [maxV, midV, minV];
+      const gridSvg = gridLevels.map(gVal => {
+        const gy = padT + (1 - (gVal - minV) / (maxV - minV)) * plotH;
+        return `
+          <line x1="${padL}" y1="${gy.toFixed(1)}" x2="${W - padR}" y2="${gy.toFixed(1)}" stroke="#262c3a" stroke-dasharray="3,3" stroke-width="1" />
+          <text x="${padL - 6}" y="${(gy + 3).toFixed(1)}" fill="#8b949e" font-size="10" text-anchor="end">${gVal.toFixed(1)}</text>
+        `;
+      }).join("");
+
+      const startLabel = entries[0][0].slice(5);
+      const endLabel = entries[entries.length - 1][0].slice(5);
+      const xLabelsSvg = points.length === 1
+        ? `<text x="${points[0].x.toFixed(1)}" y="${H - 6}" fill="#8b949e" font-size="10" text-anchor="middle">${startLabel}</text>`
+        : `
+          <text x="${padL}" y="${H - 6}" fill="#8b949e" font-size="10" text-anchor="start">${startLabel}</text>
+          <text x="${W - padR}" y="${H - 6}" fill="#8b949e" font-size="10" text-anchor="end">${endLabel}</text>
+        `;
+
+      const circlesSvg = points.map((p, idx) => `
+        <circle
+          class="w-point"
+          data-idx="${idx}"
+          cx="${p.x.toFixed(1)}"
+          cy="${p.y.toFixed(1)}"
+          r="4.5"
+          fill="#39d353"
+          stroke="#0f1115"
+          stroke-width="1.8"
+        />
+      `).join("");
+
+      wrap.innerHTML = `
+        <svg class="weight-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="wAreaGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#2ea043" stop-opacity="0.28" />
+              <stop offset="100%" stop-color="#2ea043" stop-opacity="0.0" />
+            </linearGradient>
+          </defs>
+          ${gridSvg}
+          ${xLabelsSvg}
+          ${areaStr ? `<polygon points="${areaStr}" fill="url(#wAreaGrad)" />` : ""}
+          ${points.length > 1 ? `<polyline fill="none" stroke="#2ea043" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" points="${polylineStr}" />` : ""}
+          ${circlesSvg}
+        </svg>
+      `;
+
+      const showPointInfo = (p) => {
+        tipEl.innerHTML = `
+          <span>Selected: <strong>${p.date} — ${p.val} kg</strong></span>
+          <button type="button" class="del-weight-btn" id="delWeightPointBtn">Delete entry</button>
+        `;
+        document.getElementById("delWeightPointBtn").onclick = () => deleteWeight(p.date);
+      };
+
+      showPointInfo(points[points.length - 1]);
+
+      wrap.querySelectorAll(".w-point").forEach(circle => {
+        const idx = Number(circle.getAttribute("data-idx"));
+        const handler = () => showPointInfo(points[idx]);
+        circle.addEventListener("mouseenter", handler);
+        circle.addEventListener("click", handler);
+      });
+    }
+
+    // Weight Form & Range Tabs
+    document.getElementById("weightForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const d = document.getElementById("weightDateInput").value;
+      const v = document.getElementById("weightValInput").value;
+      if (d && v) {
+        logWeight(d, v);
+        document.getElementById("weightValInput").value = "";
+      }
+    });
+
+    document.querySelectorAll("#rangeTabs .range-tab").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("#rangeTabs .range-tab").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        weightRangeDays = Number(btn.getAttribute("data-days"));
+        renderWeightChart();
+      };
+    });
+
+    // Month Navigation
+    document.getElementById("prevMonthBtn").onclick = () => {
+      viewMonth--;
+      if (viewMonth < 0) {
+        viewMonth = 11;
+        viewYear--;
+      }
+      render(false);
+    };
+
+    document.getElementById("nextMonthBtn").onclick = () => {
+      viewMonth++;
+      if (viewMonth > 11) {
+        viewMonth = 0;
+        viewYear++;
+      }
+      render(false);
+    };
+
+    document.getElementById("jumpTodayBtn").onclick = () => {
+      const t = new Date();
+      viewYear = t.getFullYear();
+      viewMonth = t.getMonth();
+      render(true);
+    };
+
+    // Modal Events
     const modal = document.getElementById("settingsModal");
     document.getElementById("openSettings").onclick = () => {
       document.getElementById("ghToken").value = syncConfig.token;
@@ -619,7 +1230,8 @@
       }
     });
 
-    render();
+    render(true);
+    renderWeightChart();
     pullFromCloud();
 
     window.addEventListener("focus", pullFromCloud);

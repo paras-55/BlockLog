@@ -5,10 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Consistency Block</title>
   <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <link rel="apple-touch-icon" href="./icon.png" /> 
   <meta name="theme-color" content="#0f1115" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <style>
+    .title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.app-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+}
     :root {
       --bg: #0f1115;
       --card: #161a22;
@@ -285,9 +300,12 @@
 <body>
   <div class="widget">
     <div class="header">
-      <div class="title">Daily Consistency</div>
-      <div class="date-label" id="todayLabel"></div>
-    </div>
+  <div class="title-group">
+    <img src="./icon.png" alt="Consistency Block Logo" class="app-logo" />
+    <div class="title">Daily Consistency</div>
+  </div>
+  <div class="date-label" id="todayLabel"></div>
+</div>
 
     <div class="stats">
       <div class="stat-box">

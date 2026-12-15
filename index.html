@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Consistency Block</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0f1115" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #161a22;
+      --border: #262c3a;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #2ea043;
+      --lvl-0: #1f242e;
+      --lvl-1: #0e4429;
+      --lvl-2: #006d32;
+      --lvl-3: #26a641;
+      --lvl-4: #39d353;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 16px;
+    }
+
+    .widget {
+      width: 100%;
+      max-width: 390px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 14px;
+    }
+
+    .title { font-size: 17px; font-weight: 600; }
+    .date-label { font-size: 12px; color: var(--muted); }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .stat-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 10px;
+      text-align: center;
+    }
+
+    .stat-val { font-size: 16px; font-weight: 700; color: var(--lvl-4); }
+    .stat-lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .heatmap-wrap {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 16px;
+    }
+
+    .heatmap-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .heatmap {
+      display: grid;
+      grid-template-rows: repeat(7, 1fr);
+      grid-auto-flow: column;
+      gap: 4px;
+      justify-content: space-between;
+    }
+
+    .cell {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      background: var(--lvl-0);
+      transition: transform 0.1s ease;
+    }
+
+    .cell:hover { transform: scale(1.2); outline: 1px solid var(--text); }
+    .cell.today { outline: 1.5px solid #58a6ff; }
+    .lvl-1 { background: var(--lvl-1); }
+    .lvl-2 { background: var(--lvl-2); }
+    .lvl-3 { background: var(--lvl-3); }
+    .lvl-4 { background: var(--lvl-4); }
+
+    .task-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .task-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .task-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+    }
+
+    .task-item input[type="checkbox"] {
+      accent-color: var(--accent);
+      width: 18px;
+      height: 18px;
+      cursor: pointer;
+    }
+
+    .task-item.done .task-text {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    .del-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 16px;
+      cursor: pointer;
+      padding: 0 6px;
+    }
+
+    .del-btn:hover { color: #f85149; }
+
+    .add-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .add-row input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 10px;
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+    }
+
+    .add-row input:focus { border-color: #58a6ff; }
+
+    .btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+
+    .sync-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .sync-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #8b949e;
+    }
+
+    .sync-dot.synced { background: var(--lvl-4); }
+    .sync-dot.syncing { background: #d29922; animation: pulse 0.9s infinite alternate; }
+    .sync-dot.error { background: #f85149; }
+
+    .link-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 11px;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    .link-btn:hover { color: var(--text); }
+
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+    }
+
+    .modal-content {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      max-width: 340px;
+      width: 100%;
+    }
+
+    .modal-title { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+
+    .modal-label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .modal-input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      margin-bottom: 12px;
+      outline: none;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      align-items: center;
+    }
+
+    @keyframes pulse { from { opacity: 0.35; } to { opacity: 1; } }
+  </style>
+</head>
+<body>
+  <div class="widget">
+    <div class="header">
+      <div class="title">Daily Consistency</div>
+      <div class="date-label" id="todayLabel"></div>
+    </div>
+
+    <div class="stats">
+      <div class="stat-box">
+        <div class="stat-val" id="todayPct">0%</div>
+        <div class="stat-lbl">Today</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="streakVal">0d</div>
+        <div class="stat-lbl">Streak</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="activeDaysVal">0</div>
+        <div class="stat-lbl">Active (12w)</div>
+      </div>
+    </div>
+
+    <div class="heatmap-wrap">
+      <div class="heatmap-header">
+        <span>Last 12 Weeks</span>
+        <span id="hoverTip">Tap/hover a square</span>
+      </div>
+      <div class="heatmap" id="heatmap"></div>
+    </div>
+
+    <ul class="task-list" id="taskList"></ul>
+
+    <form class="add-row" id="addForm">
+      <input type="text" id="newTaskInput" placeholder="Add daily habit or task..." required />
+      <button type="submit" class="btn">Add</button>
+    </form>
+
+    <div class="footer">
+      <div class="sync-status">
+        <div class="sync-dot" id="syncDot"></div>
+        <span id="syncText">Local-only</span>
+      </div>
+      <div>
+        <button class="link-btn" id="manualSyncBtn" style="margin-right: 8px;">Refresh</button>
+        <button class="link-btn" id="openSettings">Sync Setup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sync Configuration Modal -->
+  <div class="modal" id="settingsModal">
+    <div class="modal-content">
+      <div class="modal-title">GitHub Gist Auto-Sync</div>
+      <label class="modal-label" for="ghToken">GitHub Personal Access Token (gist scope):</label>
+      <input type="password" id="ghToken" class="modal-input" placeholder="ghp_..." />
+      <label class="modal-label" for="ghGistId">Secret Gist ID:</label>
+      <input type="text" id="ghGistId" class="modal-input" placeholder="Paste your Gist ID..." />
+      <div class="modal-actions">
+        <button class="link-btn" id="closeSettings" style="margin-right: auto;">Cancel</button>
+        <button class="btn" id="saveSettingsBtn">Save & Sync</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const LOCAL_KEY = "consistency_block_v1";
+    const SYNC_KEY = "consistency_sync_config";
+
+    function localDateKey(date = new Date()) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, "0");
+      const d = String(date.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    const defaultState = {
+      tasks: [
+        { id: "t1", label: "Code / build for 90 mins" },
+        { id: "t2", label: "Workout or 10k steps" },
+        { id: "t3", label: "Review notes / DSA problem" }
+      ],
+      history: {}
+    };
+
+    let state = JSON.parse(localStorage.getItem(LOCAL_KEY)) || defaultState;
+    let syncConfig = JSON.parse(localStorage.getItem(SYNC_KEY)) || { token: "", gistId: "" };
+    let syncTimeout = null;
+
+    function updateSyncUI(status, message) {
+      const dot = document.getElementById("syncDot");
+      const text = document.getElementById("syncText");
+      dot.className = "sync-dot " + status;
+      text.textContent = message;
+    }
+
+    function saveLocal() {
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
+      render();
+      triggerCloudSync();
+    }
+
+    async function pushToCloud() {
+      if (!syncConfig.token || !syncConfig.gistId) return;
+      updateSyncUI("syncing", "Saving...");
+
+      try {
+        const response = await fetch(`https://api.github.com/gists/${syncConfig.gistId}`, {
+          method: "PATCH",
+          headers: {
+            "Authorization": `token ${syncConfig.token}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            files: {
+              "consistency-data.json": {
+                content: JSON.stringify(state, null, 2)
+              }
+            }
+          })
+        });
+
+        if (response.ok) {
+          updateSyncUI("synced", "Synced");
+        } else {
+          updateSyncUI("error", "Auth/Gist error");
+        }
+      } catch {
+        updateSyncUI("error", "Offline (queued)");
+      }
+    }
+
+    async function pullFromCloud() {
+      if (!syncConfig.token || !syncConfig.gistId) {
+        updateSyncUI("", "Local-only");
+        return;
+      }
+      updateSyncUI("syncing", "Syncing...");
+
+      try {
+        const response = await fetch(`https://api.github.com/gists/${syncConfig.gistId}`, {
+          headers: { "Authorization": `token ${syncConfig.token}` },
+          cache: "no-store"
+        });
+
+        if (response.ok) {
+          const gist = await response.json();
+          const file = gist.files["consistency-data.json"];
+          if (file && file.content) {
+            const cloudData = JSON.parse(file.content);
+            if (cloudData.tasks && cloudData.history) {
+              state = cloudData;
+              localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
+              render();
+              updateSyncUI("synced", "Synced");
+            } else {
+              // Seed an empty Gist on first-time connection
+              await pushToCloud();
+            }
+          }
+        } else {
+          updateSyncUI("error", "Auth/Gist error");
+        }
+      } catch {
+        updateSyncUI("error", "Offline");
+      }
+    }
+
+    function triggerCloudSync() {
+      clearTimeout(syncTimeout);
+      syncTimeout = setTimeout(pushToCloud, 800);
+    }
+
+    function toggleTask(taskId) {
+      const key = localDateKey();
+      const done = new Set(state.history[key] || []);
+      done.has(taskId) ? done.delete(taskId) : done.add(taskId);
+      state.history[key] = [...done];
+      saveLocal();
+    }
+
+    function addTask(label) {
+      state.tasks.push({ id: "t_" + Date.now(), label: label.trim() });
+      saveLocal();
+    }
+
+    function deleteTask(taskId) {
+      state.tasks = state.tasks.filter(t => t.id !== taskId);
+      for (const day in state.history) {
+        state.history[day] = state.history[day].filter(id => id !== taskId);
+      }
+      saveLocal();
+    }
+
+    function computeStreak() {
+      let streak = 0;
+      const cursor = new Date();
+      const todayKey = localDateKey(cursor);
+      if (!(state.history[todayKey] && state.history[todayKey].length > 0)) {
+        cursor.setDate(cursor.getDate() - 1);
+      }
+      while (true) {
+        const k = localDateKey(cursor);
+        if (state.history[k] && state.history[k].length > 0) {
+          streak++;
+          cursor.setDate(cursor.getDate() - 1);
+        } else {
+          break;
+        }
+      }
+      return streak;
+    }
+
+    function render() {
+      const todayKey = localDateKey();
+      document.getElementById("todayLabel").textContent = new Date().toLocaleDateString(undefined, {
+        weekday: "short", month: "short", day: "numeric"
+      });
+
+      const doneToday = new Set(state.history[todayKey] || []);
+      const totalTasks = state.tasks.length;
+      const pct = totalTasks ? Math.round((doneToday.size / totalTasks) * 100) : 0;
+
+      document.getElementById("todayPct").textContent = `${pct}%`;
+      document.getElementById("streakVal").textContent = `${computeStreak()}d`;
+
+      const listEl = document.getElementById("taskList");
+      listEl.innerHTML = "";
+      state.tasks.forEach(task => {
+        const isDone = doneToday.has(task.id);
+        const li = document.createElement("li");
+        li.className = "task-item" + (isDone ? " done" : "");
+
+        const left = document.createElement("div");
+        left.className = "task-left";
+        left.onclick = () => toggleTask(task.id);
+
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = isDone;
+
+        const span = document.createElement("span");
+        span.className = "task-text";
+        span.textContent = task.label;
+
+        left.append(cb, span);
+
+        const del = document.createElement("button");
+        del.className = "del-btn";
+        del.textContent = "×";
+        del.onclick = (e) => { e.stopPropagation(); deleteTask(task.id); };
+
+        li.append(left, del);
+        listEl.appendChild(li);
+      });
+
+      const heatmapEl = document.getElementById("heatmap");
+      const hoverTip = document.getElementById("hoverTip");
+      heatmapEl.innerHTML = "";
+
+      const today = new Date();
+      const totalCells = 84;
+      const start = new Date(today);
+      start.setDate(today.getDate() - (totalCells - 1));
+      start.setDate(start.getDate() - start.getDay());
+
+      let activeDays = 0;
+      const cursor = new Date(start);
+
+      while (cursor <= today) {
+        const k = localDateKey(cursor);
+        const count = (state.history[k] || []).length;
+        if (count > 0) activeDays++;
+
+        const cell = document.createElement("div");
+        cell.className = "cell" + (k === todayKey ? " today" : "");
+
+        if (count > 0 && totalTasks > 0) {
+          const ratio = count / totalTasks;
+          const level = ratio >= 1 ? 4 : ratio >= 0.66 ? 3 : ratio >= 0.33 ? 2 : 1;
+          cell.classList.add(`lvl-${level}`);
+        }
+
+        const showTip = () => { hoverTip.textContent = `${k}: ${count}/${totalTasks} done`; };
+        cell.addEventListener("mouseenter", showTip);
+        cell.addEventListener("click", showTip);
+
+        heatmapEl.appendChild(cell);
+        cursor.setDate(cursor.getDate() + 1);
+      }
+
+      document.getElementById("activeDaysVal").textContent = activeDays;
+    }
+
+    const modal = document.getElementById("settingsModal");
+    document.getElementById("openSettings").onclick = () => {
+      document.getElementById("ghToken").value = syncConfig.token;
+      document.getElementById("ghGistId").value = syncConfig.gistId;
+      modal.style.display = "flex";
+    };
+    document.getElementById("closeSettings").onclick = () => { modal.style.display = "none"; };
+    document.getElementById("saveSettingsBtn").onclick = () => {
+      syncConfig.token = document.getElementById("ghToken").value.trim();
+      syncConfig.gistId = document.getElementById("ghGistId").value.trim();
+      localStorage.setItem(SYNC_KEY, JSON.stringify(syncConfig));
+      modal.style.display = "none";
+      pullFromCloud();
+    };
+
+    document.getElementById("manualSyncBtn").onclick = pullFromCloud;
+
+    document.getElementById("addForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = document.getElementById("newTaskInput");
+      if (input.value.trim()) {
+        addTask(input.value);
+        input.value = "";
+      }
+    });
+
+    render();
+    pullFromCloud();
+
+    window.addEventListener("focus", pullFromCloud);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") pullFromCloud();
+    });
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js");
+    }
+  </script>
+</body>
+</html>

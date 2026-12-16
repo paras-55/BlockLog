@@ -1,7 +1,7 @@
 {
   "name": "BlockLog",
   "short_name": "BlockLog",
-  "description": "Minimalist habit consistency matrix and daily weight tracker",
+  "description": "Minimalist habit, weight, and daily step tracker.",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0f1115",

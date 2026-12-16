@@ -1,5 +1,10 @@
-const CACHE_NAME = "blocklog-cache-v2";
-const ASSETS = ["./", "./index.html", "./manifest.json", "./icon.png"];
+const CACHE_NAME = "blocklog-cache-v3";
+const ASSETS = [
+  "./",
+  "./index.html",
+  "./manifest.json",
+  "./icon.png"
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -20,7 +25,9 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  if (event.request.url.includes("api.github.com")) return;
+  if (event.request.url.includes("api.github.com")) {
+    return;
+  }
   event.respondWith(
     caches.match(event.request).then((cached) => cached || fetch(event.request))
   );

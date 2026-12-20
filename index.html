@@ -6,7 +6,8 @@
   <title>BlockLog</title>
   <meta name="theme-color" content="#f6f7f9" id="meta-theme-color" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23111214'/%3E%3Crect x='6' y='20' width='6' height='6' rx='1.5' fill='%2322c55e'/%3E%3Crect x='13' y='13' width='6' height='6' rx='1.5' fill='%2322c55e' opacity='0.85'/%3E%3Crect x='20' y='6' width='6' height='6' rx='1.5' fill='%2322c55e' opacity='0.7'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/jpeg" href="icon.jpg" />
+  <link rel="apple-touch-icon" href="icon.jpg" />
 
   <!-- === THEME / PRE-PAINT INIT === -->
   <script>
@@ -145,7 +146,7 @@
       font-variant-numeric: tabular-nums;
     }
 
-    /* === LAYOUT === */
+    /* === LAYOUT (MOBILE-FIRST BASE) === */
     .app-shell {
       max-width: 720px;
       margin: 0 auto;
@@ -163,7 +164,7 @@
       padding: 16px;
     }
 
-    /* === HEADER === */
+    /* === HEADER & LOGO === */
     .topbar {
       display: flex;
       align-items: center;
@@ -179,6 +180,17 @@
       gap: 10px;
     }
 
+    .brand-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      object-fit: cover;
+      display: block;
+      flex-shrink: 0;
+      image-rendering: pixelated;
+      border: 1px solid var(--border);
+    }
+
     .brand-title {
       font-size: 18px;
       font-weight: 700;
@@ -189,7 +201,7 @@
     .topbar-right {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       flex-wrap: wrap;
     }
 
@@ -212,8 +224,8 @@
     }
 
     .theme-toggle {
-      width: 36px;
-      height: 36px;
+      width: 34px;
+      height: 34px;
       border-radius: 50%;
       border: 1px solid var(--border);
       background: var(--surface);
@@ -232,8 +244,8 @@
     }
 
     .theme-toggle svg {
-      width: 17px;
-      height: 17px;
+      width: 16px;
+      height: 16px;
       fill: none;
       stroke: currentColor;
       stroke-width: 1.9;
@@ -346,7 +358,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
 
     .month-nav {
@@ -393,7 +405,7 @@
       text-align: left;
       padding: 4px 10px 4px 0;
       min-width: 146px;
-      max-width: 160px;
+      max-width: 164px;
       box-shadow: 6px 0 10px -8px rgba(0, 0, 0, 0.25);
     }
 
@@ -536,7 +548,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
 
     .section-title-row {
@@ -562,7 +574,7 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 5px 10px;
+      padding: 4px 10px;
       border-radius: 10px;
       background: var(--surface-2);
       border: 1px solid var(--border);
@@ -620,7 +632,7 @@
     .task-form {
       display: flex;
       gap: 8px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
 
     .task-form .input {
@@ -653,7 +665,7 @@
     /* === TASK CARD, DRAG & SWIPE === */
     .task {
       position: relative;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
       border-radius: 16px;
       overflow: hidden;
       background: var(--surface-2);
@@ -737,7 +749,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 14px 16px;
+      padding: 12px 14px;
       border-radius: 16px;
       background: var(--surface);
       border: 1px solid var(--border);
@@ -832,7 +844,7 @@
       align-items: flex-start;
       justify-content: space-between;
       gap: 8px;
-      margin-bottom: 10px;
+      margin-bottom: 6px;
     }
 
     .chart-title {
@@ -926,6 +938,8 @@
     }
 
     .chart-canvas svg {
+      position: absolute;
+      inset: 0;
       display: block;
       width: 100%;
       height: 100%;
@@ -948,7 +962,7 @@
       font-size: 11px;
       color: var(--text-muted);
       min-height: 20px;
-      margin: 8px 0;
+      margin: 6px 0;
     }
 
     .chart-selected-row strong {
@@ -1010,7 +1024,7 @@
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
-      padding: 4px 4px 0;
+      padding: 2px 4px 0;
       font-size: 12px;
       color: var(--text-muted);
     }
@@ -1105,6 +1119,144 @@
       gap: 8px;
     }
 
+    /* === FULL-SCREEN DESKTOP FIT === */
+    @media (min-width: 1120px) {
+      .app-shell {
+        max-width: none;
+        width: 100%;
+        min-height: 100dvh;
+        padding: 12px 20px;
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.15fr) minmax(300px, 0.92fr);
+        grid-template-rows: auto auto minmax(0, 1fr) auto;
+        gap: 12px;
+      }
+
+      .app-shell > .card {
+        padding: 14px 16px;
+      }
+
+      .topbar,
+      .app-shell > section[aria-labelledby="habits-heading"],
+      .footer {
+        grid-column: 1 / -1;
+      }
+
+      .topbar {
+        padding: 0 2px;
+      }
+
+      /* Unwrap .trends-grid so Weight & Steps fill columns 1 and 2 */
+      .trends-grid {
+        display: contents;
+      }
+
+      .trends-grid > article:nth-child(1) {
+        grid-column: 1;
+        grid-row: 3;
+      }
+
+      .trends-grid > article:nth-child(2) {
+        grid-column: 2;
+        grid-row: 3;
+      }
+
+      .trends-grid > article {
+        display: flex;
+        flex-direction: column;
+        padding: 14px 16px;
+        min-height: 0;
+      }
+
+      .chart-canvas {
+        flex: 1;
+        height: auto;
+        min-height: 140px;
+      }
+
+      /* Place Tasks in column 3 beside both charts */
+      .app-shell > section[aria-labelledby="tasks-heading"] {
+        grid-column: 3;
+        grid-row: 3;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+
+      .task-list {
+        overflow-y: auto;
+        min-height: 0;
+        padding: 6px 10px;
+        margin: -6px -10px;
+        scrollbar-width: thin;
+        scrollbar-color: var(--border-strong) transparent;
+      }
+
+      .task-list:not(:empty) {
+        flex: 1;
+      }
+
+      .task-hint {
+        margin-top: auto;
+        padding-top: 8px;
+      }
+
+      /* Fit all 31 days without horizontal scrolling */
+      .matrix-toolbar {
+        margin-bottom: 8px;
+      }
+
+      .matrix-scroll {
+        overflow-x: visible;
+        margin: 0;
+        padding: 0;
+      }
+
+      .matrix-table {
+        min-width: 0;
+      }
+
+      .matrix-table th,
+      .matrix-table td {
+        padding: 2px 1px;
+      }
+
+      .matrix-table .sticky-col {
+        min-width: 158px;
+        max-width: 196px;
+        box-shadow: none;
+        padding: 2px 10px 2px 0;
+      }
+
+      .day-head {
+        min-width: 0;
+        padding: 2px 1px !important;
+      }
+
+      .day-cell {
+        width: clamp(19px, 1.85vw, 26px);
+        height: clamp(19px, 1.75vw, 25px);
+      }
+
+      .habit-add-form {
+        margin-top: 10px;
+      }
+
+      .habit-add-form .input,
+      .habit-add-form .btn,
+      .task-form .input,
+      .task-form .btn {
+        height: 34px;
+      }
+    }
+
+    /* Lock to exact viewport height on tall desktop screens so Tasks scrolls internally */
+    @media (min-width: 1120px) and (min-height: 700px) {
+      .app-shell {
+        height: 100dvh;
+      }
+    }
+
     /* === REDUCED MOTION === */
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
@@ -1121,12 +1273,7 @@
     <!-- === HEADER === -->
     <header class="topbar">
       <div class="brand">
-        <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
-          <rect width="32" height="32" rx="8" fill="#111214"></rect>
-          <rect x="6" y="20" width="6" height="6" rx="1.5" fill="#22c55e"></rect>
-          <rect x="13" y="13" width="6" height="6" rx="1.5" fill="#22c55e" opacity="0.86"></rect>
-          <rect x="20" y="6" width="6" height="6" rx="1.5" fill="#22c55e" opacity="0.72"></rect>
-        </svg>
+        <img src="icon.jpg" alt="BlockLog logo" class="brand-logo" width="28" height="28" />
         <h1 class="brand-title">BlockLog</h1>
       </div>
 
@@ -1371,11 +1518,6 @@
         return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
       }
 
-      function parseDateKey(key) {
-        var parts = key.split('-');
-        return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-      }
-
       function uid(prefix) {
         return prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
       }
@@ -1408,8 +1550,9 @@
       function toggleThemeWithWipe(event) {
         var nextTheme = getCurrentTheme() === 'dark' ? 'light' : 'dark';
         var rect = themeToggleBtn.getBoundingClientRect();
-        var x = (event && event.clientX) ? event.clientX : rect.left + rect.width / 2;
-        var y = (event && event.clientY) ? event.clientY : rect.top + rect.height / 2;
+        var hasCoords = event && (event.clientX !== 0 || event.clientY !== 0);
+        var x = hasCoords ? event.clientX : rect.left + rect.width / 2;
+        var y = hasCoords ? event.clientY : rect.top + rect.height / 2;
 
         var maxRadius = Math.hypot(
           Math.max(x, window.innerWidth - x),
@@ -1649,6 +1792,7 @@
         var startX = 0;
         var startY = 0;
         var startNaturalTop = 0;
+        var startScrollTop = 0;
         var gesture = null; /* null | 'drag' | 'swipe' */
         var currentDx = 0;
 
@@ -1725,6 +1869,7 @@
           startX = e.clientX;
           startY = e.clientY;
           startNaturalTop = li.offsetTop;
+          startScrollTop = taskList.scrollTop;
           gesture = null;
           currentDx = 0;
           surface.classList.remove('is-snapback');
@@ -1766,7 +1911,8 @@
               completeBg.classList.remove('is-ready');
             }
           } else if (gesture === 'drag') {
-            var translateY = (e.clientY - startY) - (li.offsetTop - startNaturalTop);
+            var scrollDelta = taskList.scrollTop - startScrollTop;
+            var translateY = (e.clientY - startY + scrollDelta) - (li.offsetTop - startNaturalTop);
             li.style.transform = 'translateY(' + translateY + 'px) scale(1.02)';
 
             /* Live reorder against siblings by comparing pointer Y to sibling midpoint */
@@ -1780,14 +1926,14 @@
 
               if (i < myIndex && e.clientY < mid) {
                 taskList.insertBefore(li, sib);
-                var reanchorUp = (e.clientY - startY) - (li.offsetTop - startNaturalTop);
+                var reanchorUp = (e.clientY - startY + (taskList.scrollTop - startScrollTop)) - (li.offsetTop - startNaturalTop);
                 li.style.transform = 'translateY(' + reanchorUp + 'px) scale(1.02)';
                 syncTasksOrderFromDOM();
                 break;
               }
               if (i > myIndex && e.clientY > mid) {
                 taskList.insertBefore(li, sib.nextSibling);
-                var reanchorDown = (e.clientY - startY) - (li.offsetTop - startNaturalTop);
+                var reanchorDown = (e.clientY - startY + (taskList.scrollTop - startScrollTop)) - (li.offsetTop - startNaturalTop);
                 li.style.transform = 'translateY(' + reanchorDown + 'px) scale(1.02)';
                 syncTasksOrderFromDOM();
                 break;
@@ -2227,8 +2373,8 @@
         var box = opts.box;
         var data = opts.data;
         var goal = opts.goal;
-        var width = Math.max(220, box.clientWidth || 300);
-        var height = Math.max(140, box.clientHeight || 176);
+        var width = Math.max(200, Math.round(box.clientWidth || 300));
+        var height = Math.max(120, Math.round(box.clientHeight || 168));
 
         if (!data.length) {
           box.innerHTML = '<div class="chart-empty">No entries in this range</div>';
@@ -2238,7 +2384,7 @@
         var padL = 38;
         var padR = 14;
         var padT = 18;
-        var padB = 26;
+        var padB = 24;
         var plotW = width - padL - padR;
         var plotH = height - padT - padB;
 

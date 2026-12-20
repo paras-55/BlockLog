@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>BlockLog</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="./icon.png" />
@@ -515,13 +515,14 @@
     .chart-wrap {
       flex: 1;
       display: flex;
+      align-items: center;
       width: 100%;
-      min-height: 130px;
+      min-height: 140px;
     }
 
     .trend-svg {
       width: 100%;
-      height: 100%;
+      height: auto;
       min-height: 140px;
       display: block;
       overflow: visible;
@@ -816,6 +817,18 @@
   <script>
     const LOCAL_KEY = "consistency_block_v1";
     const SYNC_KEY = "consistency_sync_config";
+    const DIRTY_KEY = "consistency_dirty_v1";
+
+    function safeReadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === "object" ? parsed : fallback;
+      } catch {
+        return fallback;
+      }
+    }
 
     function localDateKey(date = new Date()) {
       const y = date.getFullYear();
@@ -837,14 +850,35 @@
       targetSteps: 10000
     };
 
-    let state = JSON.parse(localStorage.getItem(LOCAL_KEY)) || defaultState;
-    if (!state.weights) state.weights = {};
-    if (!state.steps) state.steps = {};
-    if (typeof state.targetWeight !== "number") state.targetWeight = null;
-    if (typeof state.targetSteps !== "number") state.targetSteps = 10000;
+    const storedState = safeReadJSON(LOCAL_KEY, null);
+    let state = storedState && Array.isArray(storedState.tasks) && storedState.history && typeof storedState.history === "object"
+      ? storedState
+      : {
+          tasks: defaultState.tasks.map(t => ({ ...t })),
+          history: {},
+          weights: {},
+          targetWeight: null,
+          steps: {},
+          targetSteps: 10000
+        };
 
-    let syncConfig = JSON.parse(localStorage.getItem(SYNC_KEY)) || { token: "", gistId: "" };
+    if (!state.weights || typeof state.weights !== "object") state.weights = {};
+    if (!state.steps || typeof state.steps !== "object") state.steps = {};
+    if (typeof state.targetWeight !== "number" || isNaN(state.targetWeight)) state.targetWeight = null;
+    if (typeof state.targetSteps !== "number" || isNaN(state.targetSteps)) state.targetSteps = 10000;
+
+    const storedSync = safeReadJSON(SYNC_KEY, null);
+    let syncConfig = storedSync
+      ? {
+          token: typeof storedSync.token === "string" ? storedSync.token : "",
+          gistId: typeof storedSync.gistId === "string" ? storedSync.gistId : ""
+        }
+      : { token: "", gistId: "" };
+
     let syncTimeout = null;
+    let resizeTimeout = null;
+    let hasUnsavedChanges = localStorage.getItem(DIRTY_KEY) === "1";
+    let localMutationVersion = 0;
     let weightRangeDays = 30;
     let stepsRangeDays = 30;
 
@@ -857,18 +891,23 @@
     if (state.targetWeight !== null) document.getElementById("targetWeightInput").value = state.targetWeight;
     if (state.targetSteps !== null) document.getElementById("targetStepsInput").value = state.targetSteps;
 
-    // Auto-check Walk/Steps habit whenever synced or logged steps meet targetSteps
-    function reconcileStepHabits() {
+    // Auto-check Walk/Steps habit for a specific date when steps meet targetSteps
+    function reconcileStepHabitsForDate(dateKey) {
       const goal = state.targetSteps || 10000;
+      const count = state.steps[dateKey];
+      if (typeof count !== "number" || count < goal) return;
+
       const walkTasks = state.tasks.filter(t => /walk|step/i.test(t.label));
       if (walkTasks.length === 0) return;
 
-      for (const [dateKey, count] of Object.entries(state.steps)) {
-        if (typeof count === "number" && count >= goal) {
-          const done = new Set(state.history[dateKey] || []);
-          walkTasks.forEach(wt => done.add(wt.id));
-          state.history[dateKey] = [...done];
-        }
+      const done = new Set(state.history[dateKey] || []);
+      walkTasks.forEach(wt => done.add(wt.id));
+      state.history[dateKey] = [...done];
+    }
+
+    function reconcileStepHabits() {
+      for (const dateKey of Object.keys(state.steps)) {
+        reconcileStepHabitsForDate(dateKey);
       }
     }
 
@@ -878,7 +917,11 @@
     }
 
     function saveLocal() {
-      reconcileStepHabits();
+      if (syncConfig.token && syncConfig.gistId) {
+        hasUnsavedChanges = true;
+        localMutationVersion++;
+        localStorage.setItem(DIRTY_KEY, "1");
+      }
       localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
       render(false);
       renderWeightChart();
@@ -888,6 +931,7 @@
 
     async function pushToCloud() {
       if (!syncConfig.token || !syncConfig.gistId) return;
+      const pushVersion = localMutationVersion;
       updateSyncUI("syncing", "Saving...");
 
       try {
@@ -907,9 +951,15 @@
         });
 
         if (response.ok) {
-          updateSyncUI("synced", "Synced to GitHub Gist");
+          if (localMutationVersion === pushVersion) {
+            hasUnsavedChanges = false;
+            localStorage.removeItem(DIRTY_KEY);
+            updateSyncUI("synced", "Synced to GitHub Gist");
+          } else {
+            triggerCloudSync();
+          }
         } else {
-          updateSyncUI("error", "Auth/Gist error");
+          updateSyncUI("error", `Auth/Gist error (${response.status})`);
         }
       } catch {
         updateSyncUI("error", "Offline (queued)");
@@ -921,6 +971,14 @@
         updateSyncUI("", "Local-only");
         return;
       }
+
+      if (hasUnsavedChanges) {
+        await pushToCloud();
+        return;
+      }
+
+      const hadLocalState = localStorage.getItem(LOCAL_KEY) !== null;
+      const pullVersion = localMutationVersion;
       updateSyncUI("syncing", "Syncing...");
 
       try {
@@ -931,37 +989,68 @@
 
         if (response.ok) {
           const gist = await response.json();
-          const file = gist.files["consistency-data.json"];
+          const file = gist.files && gist.files["consistency-data.json"];
           if (file && file.content) {
-            const cloudData = JSON.parse(file.content);
-            if (cloudData.tasks && cloudData.history) {
+            let cloudData;
+            try {
+              cloudData = JSON.parse(file.content);
+            } catch {
+              updateSyncUI("error", "Invalid Gist JSON");
+              return;
+            }
+
+            if (hasUnsavedChanges || localMutationVersion !== pullVersion) {
+              await pushToCloud();
+              return;
+            }
+
+            if (Array.isArray(cloudData.tasks) && cloudData.history && typeof cloudData.history === "object") {
+              const prevSteps = { ...state.steps };
               const prevHistoryStr = JSON.stringify(cloudData.history);
+
               state = {
                 tasks: cloudData.tasks,
                 history: cloudData.history,
-                weights: cloudData.weights || {},
-                targetWeight: typeof cloudData.targetWeight === "number" ? cloudData.targetWeight : null,
-                steps: cloudData.steps || {},
-                targetSteps: typeof cloudData.targetSteps === "number" ? cloudData.targetSteps : 10000
+                weights: cloudData.weights && typeof cloudData.weights === "object" ? cloudData.weights : {},
+                targetWeight: typeof cloudData.targetWeight === "number" && !isNaN(cloudData.targetWeight) ? cloudData.targetWeight : null,
+                steps: cloudData.steps && typeof cloudData.steps === "object" ? cloudData.steps : {},
+                targetSteps: typeof cloudData.targetSteps === "number" && !isNaN(cloudData.targetSteps) ? cloudData.targetSteps : 10000
               };
-              reconcileStepHabits();
+
+              if (hadLocalState) {
+                for (const [dateKey, count] of Object.entries(state.steps)) {
+                  if (typeof count === "number" && prevSteps[dateKey] !== count) {
+                    reconcileStepHabitsForDate(dateKey);
+                  }
+                }
+              }
+
               document.getElementById("targetWeightInput").value = state.targetWeight !== null ? state.targetWeight : "";
               document.getElementById("targetStepsInput").value = state.targetSteps !== null ? state.targetSteps : "";
               localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
               render(false);
               renderWeightChart();
               renderStepsChart();
+
               if (JSON.stringify(state.history) !== prevHistoryStr) {
+                hasUnsavedChanges = true;
+                localMutationVersion++;
+                localStorage.setItem(DIRTY_KEY, "1");
                 await pushToCloud();
               } else {
                 updateSyncUI("synced", "Synced to GitHub Gist");
               }
             } else {
+              hasUnsavedChanges = true;
+              localMutationVersion++;
+              localStorage.setItem(DIRTY_KEY, "1");
               await pushToCloud();
             }
+          } else {
+            updateSyncUI("error", "Missing consistency-data.json");
           }
         } else {
-          updateSyncUI("error", "Auth/Gist error");
+          updateSyncUI("error", `Auth/Gist error (${response.status})`);
         }
       } catch {
         updateSyncUI("error", "Offline");
@@ -986,6 +1075,10 @@
     }
 
     function deleteTask(taskId) {
+      const task = state.tasks.find(t => t.id === taskId);
+      const label = task ? `"${task.label}"` : "this activity";
+      if (!confirm(`Delete ${label} and all its history?`)) return;
+
       state.tasks = state.tasks.filter(t => t.id !== taskId);
       for (const day in state.history) {
         state.history[day] = state.history[day].filter(id => id !== taskId);
@@ -1150,12 +1243,14 @@
     // Shared SVG Line + Point Graph Renderer
     function renderLineGraph({
       entries,
+      totalCount,
       targetVal,
       targetLabelPrefix,
       gradId,
       wrapEl,
       tipEl,
       emptyText,
+      emptyRangeText,
       formatVal,
       formatAxis,
       onDelete
@@ -1163,13 +1258,14 @@
       const hasTarget = typeof targetVal === "number" && !isNaN(targetVal);
 
       if (entries.length === 0 && !hasTarget) {
-        tipEl.innerHTML = `<span>${emptyText}</span>`;
+        tipEl.innerHTML = `<span>${totalCount > 0 && emptyRangeText ? emptyRangeText : emptyText}</span>`;
         wrapEl.innerHTML = "";
         return;
       }
 
-      const W = 680;
-      const H = 185;
+      const measuredW = wrapEl.clientWidth;
+      const W = Math.max(320, Math.round(measuredW || 640));
+      const H = W < 420 ? 175 : 190;
       const padL = 48;
       const padR = 18;
       const padT = 18;
@@ -1247,7 +1343,7 @@
       `).join("");
 
       wrapEl.innerHTML = `
-        <svg class="trend-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+        <svg class="trend-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
           <defs>
             <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="#2ea043" stop-opacity="0.28" />
@@ -1264,7 +1360,11 @@
       `;
 
       if (points.length === 0) {
-        tipEl.innerHTML = `<span>${targetLabelPrefix} set at <strong style="color:#f0883e;">${formatVal(targetVal)}</strong> — waiting for first entry</span>`;
+        if (totalCount > 0 && emptyRangeText) {
+          tipEl.innerHTML = `<span>${emptyRangeText}</span>`;
+        } else {
+          tipEl.innerHTML = `<span>${targetLabelPrefix} set at <strong style="color:#f0883e;">${formatVal(targetVal)}</strong> — waiting for first entry</span>`;
+        }
         return;
       }
 
@@ -1290,12 +1390,16 @@
       const all = Object.entries(recordObj)
         .filter(([, v]) => typeof v === "number" && !isNaN(v))
         .sort((a, b) => a[0].localeCompare(b[0]));
-      if (days <= 0 || all.length === 0) return all;
+      if (days <= 0 || all.length === 0) {
+        return { entries: all, totalCount: all.length };
+      }
       const cutoff = new Date();
       cutoff.setDate(cutoff.getDate() - days);
       const cutoffKey = localDateKey(cutoff);
-      const filtered = all.filter(([d]) => d >= cutoffKey);
-      return filtered.length > 0 ? filtered : all;
+      return {
+        entries: all.filter(([d]) => d >= cutoffKey),
+        totalCount: all.length
+      };
     }
 
     function renderWeightChart() {
@@ -1309,7 +1413,7 @@
       targetBadgeEl.textContent = hasTarget ? `${state.targetWeight.toFixed(1)} kg` : "—";
       clearBtn.style.display = hasTarget ? "inline-block" : "none";
 
-      const entries = filterEntriesByRange(state.weights, weightRangeDays);
+      const { entries, totalCount } = filterEntriesByRange(state.weights, weightRangeDays);
       if (entries.length > 0) {
         const firstVal = entries[0][1];
         const lastVal = entries[entries.length - 1][1];
@@ -1331,12 +1435,14 @@
 
       renderLineGraph({
         entries,
+        totalCount,
         targetVal: state.targetWeight,
         targetLabelPrefix: "Target",
         gradId: "wAreaGrad",
         wrapEl: document.getElementById("weightChartWrap"),
         tipEl: document.getElementById("weightChartTip"),
         emptyText: "Log your first weight above to plot progress",
+        emptyRangeText: `No weight entries in the last ${weightRangeDays} days — switch to 90D or ALL`,
         formatVal: v => `${v.toFixed(1)} kg`,
         formatAxis: v => v.toFixed(1),
         onDelete: (dateKey) => {
@@ -1354,7 +1460,7 @@
       const hasTarget = typeof state.targetSteps === "number" && !isNaN(state.targetSteps);
       targetBadgeEl.textContent = hasTarget ? state.targetSteps.toLocaleString() : "—";
 
-      const entries = filterEntriesByRange(state.steps, stepsRangeDays);
+      const { entries, totalCount } = filterEntriesByRange(state.steps, stepsRangeDays);
       if (entries.length > 0) {
         const lastVal = entries[entries.length - 1][1];
         const sum = entries.reduce((acc, [, v]) => acc + v, 0);
@@ -1368,12 +1474,14 @@
 
       renderLineGraph({
         entries,
+        totalCount,
         targetVal: state.targetSteps,
         targetLabelPrefix: "Goal",
         gradId: "sAreaGrad",
         wrapEl: document.getElementById("stepsChartWrap"),
         tipEl: document.getElementById("stepsChartTip"),
         emptyText: "Auto-syncs nightly from phone or log manually above",
+        emptyRangeText: `No step entries in the last ${stepsRangeDays} days — switch to 90D or ALL`,
         formatVal: v => `${Math.round(v).toLocaleString()} steps`,
         formatAxis: v => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : Math.round(v),
         onDelete: (dateKey) => {
@@ -1425,14 +1533,19 @@
       if (d && !isNaN(v)) {
         state.steps[d] = v;
         document.getElementById("stepsValInput").value = "";
+        reconcileStepHabitsForDate(d);
         saveLocal();
       }
     });
 
     document.getElementById("targetStepsForm").addEventListener("submit", (e) => {
       e.preventDefault();
-      const num = Math.round(parseFloat(document.getElementById("targetStepsInput").value));
-      state.targetSteps = isNaN(num) ? 10000 : num;
+      const input = document.getElementById("targetStepsInput");
+      const raw = input.value.trim();
+      const num = raw === "" ? 10000 : Math.round(parseFloat(raw));
+      state.targetSteps = isNaN(num) || num <= 0 ? 10000 : num;
+      input.value = state.targetSteps;
+      reconcileStepHabits();
       saveLocal();
     });
 
@@ -1498,19 +1611,32 @@
       }
     });
 
-    reconcileStepHabits();
     render(true);
     renderWeightChart();
     renderStepsChart();
     pullFromCloud();
 
     window.addEventListener("focus", pullFromCloud);
+    window.addEventListener("online", () => {
+      if (hasUnsavedChanges) {
+        pushToCloud();
+      } else {
+        pullFromCloud();
+      }
+    });
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") pullFromCloud();
     });
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimeout);
+      resizeTimeout = setTimeout(() => {
+        renderWeightChart();
+        renderStepsChart();
+      }, 120);
+    });
 
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js");
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
   </script>
 </body>

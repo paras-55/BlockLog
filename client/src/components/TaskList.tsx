@@ -357,10 +357,6 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
       {tasks.length === 0 && (
         <div className="task-empty">All clear. Add a task above.</div>
       )}
-
-      <div className="task-hint">
-        Drag vertically to reorder · Swipe right to complete · Swipe left to delete
-      </div>
     </section>
   );
 }

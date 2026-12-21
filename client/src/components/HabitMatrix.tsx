@@ -35,6 +35,40 @@ function toDateKey(d: Date): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
+function setDateInList(list: string[] | undefined, date: string, completed: boolean): string[] {
+  const set = new Set(list ?? []);
+  if (completed) set.add(date);
+  else set.delete(date);
+  return Array.from(set);
+}
+
+function updateCachedHabitLog(
+  prev: HabitsResponse | Habit[] | undefined,
+  id: string,
+  date: string,
+  completed: boolean
+): HabitsResponse | Habit[] | undefined {
+  if (!prev) return prev;
+  if (Array.isArray(prev)) {
+    return prev.map((h) => (h.id === id ? { ...h, logs: setDateInList(h.logs, date, completed) } : h));
+  }
+  if (prev.logs) {
+    return {
+      ...prev,
+      logs: {
+        ...prev.logs,
+        [id]: setDateInList(prev.logs[id], date, completed),
+      },
+    };
+  }
+  return {
+    ...prev,
+    habits: prev.habits.map((h) =>
+      h.id === id ? { ...h, logs: setDateInList(h.logs, date, completed) } : h
+    ),
+  };
+}
+
 export default function HabitMatrix({
   demoMode,
   onStatsChange,
@@ -64,9 +98,10 @@ export default function HabitMatrix({
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   const from = `${viewYear}-${pad2(viewMonth + 1)}-01`;
   const to = `${viewYear}-${pad2(viewMonth + 1)}-${pad2(daysInMonth)}`;
+  const queryKey = ["habits", from, to] as const;
 
   const { data } = useQuery<HabitsResponse | Habit[]>({
-    queryKey: ["habits", from, to],
+    queryKey,
     queryFn: () => apiFetch<HabitsResponse | Habit[]>(`/api/habits?from=${from}&to=${to}`),
     enabled: !demoMode,
   });
@@ -142,7 +177,22 @@ export default function HabitMatrix({
         method: "PATCH",
         body: JSON.stringify({ name: habitName }),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["habits"] }),
+    onMutate: async ({ id, habitName }) => {
+      await qc.cancelQueries({ queryKey });
+      const previous = qc.getQueryData<HabitsResponse | Habit[]>(queryKey);
+      qc.setQueryData<HabitsResponse | Habit[]>(queryKey, (prev) => {
+        if (!prev) return prev;
+        if (Array.isArray(prev)) return prev.map((h) => (h.id === id ? { ...h, name: habitName } : h));
+        return {
+          ...prev,
+          habits: prev.habits.map((h) => (h.id === id ? { ...h, name: habitName } : h)),
+        };
+      });
+      return { previous };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) qc.setQueryData(queryKey, context.previous);
+    },
   });
 
   const toggleMutation = useMutation({
@@ -151,12 +201,37 @@ export default function HabitMatrix({
         method: "PUT",
         body: JSON.stringify({ completed }),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["habits"] }),
+    onMutate: async ({ id, date, completed }) => {
+      await qc.cancelQueries({ queryKey });
+      qc.setQueryData<HabitsResponse | Habit[]>(queryKey, (prev) =>
+        updateCachedHabitLog(prev, id, date, completed)
+      );
+    },
+    onError: (_err, { id, date, completed }) => {
+      qc.setQueryData<HabitsResponse | Habit[]>(queryKey, (prev) =>
+        updateCachedHabitLog(prev, id, date, !completed)
+      );
+    },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiFetch<void>(`/api/habits/${id}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["habits"] }),
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey });
+      const previous = qc.getQueryData<HabitsResponse | Habit[]>(queryKey);
+      qc.setQueryData<HabitsResponse | Habit[]>(queryKey, (prev) => {
+        if (!prev) return prev;
+        if (Array.isArray(prev)) return prev.filter((h) => h.id !== id);
+        return {
+          ...prev,
+          habits: prev.habits.filter((h) => h.id !== id),
+        };
+      });
+      return { previous };
+    },
+    onError: (_err, _id, context) => {
+      if (context?.previous) qc.setQueryData(queryKey, context.previous);
+    },
   });
 
   function scrollMatrixToToday() {
@@ -229,13 +304,9 @@ export default function HabitMatrix({
   function handleToggle(id: string, date: string, currentlyDone: boolean) {
     if (demoMode) {
       setDemoHabits((prev) =>
-        prev.map((h) => {
-          if (h.id !== id) return h;
-          const set = new Set(h.logs ?? []);
-          if (currentlyDone) set.delete(date);
-          else set.add(date);
-          return { ...h, logs: Array.from(set) };
-        })
+        prev.map((h) =>
+          h.id === id ? { ...h, logs: setDateInList(h.logs, date, !currentlyDone) } : h
+        )
       );
       return;
     }
@@ -367,6 +438,7 @@ export default function HabitMatrix({
                           className={btnClass}
                           aria-label={`${habit.name} on ${d.key}`}
                           aria-pressed={isDone}
+                          style={{ touchAction: "manipulation" }}
                           onClick={() => handleToggle(habit.id, d.key, isDone)}
                         />
                       </td>

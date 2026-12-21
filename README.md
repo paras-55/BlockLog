@@ -1,77 +1,101 @@
 # BlockLog
 
-**BlockLog** is a lightweight, zero-dependency Progressive Web App (PWA) for tracking daily habits in a month-wise consistency grid and plotting body weight changes over time. It works offline out of the box and supports optional cross-device sync using a private GitHub Gist.
+**BlockLog** is a full-stack Progressive Web App (PWA) for daily habit tracking, weight and step trend visualization, and gesture-driven task management. Built with React, TypeScript, Vite, Express, Prisma, and Neon PostgreSQL, it delivers instant optimistic UI updates across desktop and mobile with automated daily step syncing via MacroDroid.
+
+**Live App:** https://blocklog-lovat.vercel.app
 
 ---
 
 ## Features
 
-- **Month-Wise Habit Matrix:** View an entire month at a glance with activities pinned on the left, numbered dates across the top, and interactive daily completion blocks.
-- **Live Progress Metrics:** Tracks today's completion percentage, your active daily streak, and overall monthly consistency automatically.
-- **Daily Weight Trend Graph:** Log daily weight entries (`kg`)—including backdated entries—and visualize progress across `30D`, `90D`, or `ALL` time on an interactive point-and-line graph with latest weight and net change badges.
-- **Serverless Cross-Device Sync:** Connect a GitHub Personal Access Token (`gist` scope) and Secret Gist ID to keep your habits, streaks, and weight logs synced between your laptop and phone with no backend server required.
-- **Offline-First PWA:** Installable on iOS, Android, and desktop browsers with local caching via a service worker (`sw.js`).
+- **Month-Wise Habit Matrix:** Track habits across an entire month with pinned activity labels, daily completion blocks, double-click inline renaming, and automatic calculation of today's completion percentage, active daily streak, and monthly consistency.
+- **Instant Optimistic Updates:** Habit toggles, renames, deletions, and task completions update immediately in the UI via TanStack Query cache updates while syncing silently to PostgreSQL in the background.
+- **Weight & Steps Trend Graphs:** Log daily weight (`kg`) and step counts—including backdated entries—and visualize progress across `30D`, `90D`, or `ALL` views with configurable target goals.
+- **Gesture-Driven Task List:** Manage daily tasks with a mechanical odometer counter, vertical drag-to-reorder, swipe right to complete, and swipe left to delete.
+- **Automated Step Sync (MacroDroid):** Ingest daily step counts automatically from Android pedometer sensors via a single `POST` request authenticated with an `x-api-key` header.
+- **Cross-Domain Authentication & Demo Mode:** Secure email/password authentication using JWTs stored in `httpOnly`, `SameSite=None`, `Secure`, `Partitioned` cookies—plus a local Demo Mode to explore the app without signing in.
+- **Light / Dark Theme & PWA Support:** Installable on Android, iOS, and desktop with a smooth circular-wipe theme toggle.
+
+---
+
+## Tech Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | React, TypeScript, Vite, TanStack Query, Custom CSS |
+| **Backend** | Node.js, Express 5, TypeScript, JWT, bcrypt |
+| **Database** | Neon PostgreSQL, Prisma ORM |
+| **Hosting** | Vercel (Client), Render (API) |
+| **Automation** | MacroDroid (`POST /api/ingest/steps`) |
 
 ---
 
 ## Project Structure
 
 ```text
-├── index.html      # Application markup, layout styles, SVG weight graph, and Gist sync logic
-├── manifest.json   # PWA manifest for mobile and desktop installation
-├── sw.js           # Service worker for offline caching
-└── icon.png        # App icon
+├── client/                 # Vite + React + TypeScript frontend
+│   └── src/
+│       ├── api/            # API fetch wrapper
+│       ├── components/     # HabitMatrix, TaskList, TrendChart, SettingsModal
+│       └── App.tsx         # Auth shell, layout, theme toggle, stats header
+├── server/                 # Express 5 + Prisma + TypeScript backend
+│   └── src/
+│       ├── middleware/     # JWT auth & error handling
+│       ├── routes/         # Auth, habits, tasks, metrics & step ingestion
+│       └── utils/          # JWT cookie helpers & API key generation
+├── icon.png                # App icon
+└── README.md
 ```
 
 ---
 
-## Quick Start
+## Local Development
 
-### 1. Run Locally
-Clone the repository and open `index.html` in any modern browser (or serve the folder with any static server):
-
+### 1. Clone the Repository
 ```bash
-git clone [https://github.com/](https://github.com/)<your-username>/<your-repo-name>.git
-cd <your-repo-name>
+git clone [https://github.com/paras-55/BlockLog.git](https://github.com/paras-55/BlockLog.git)
+cd BlockLog
 ```
 
-### 2. Deploy on GitHub Pages
-1. Push your files to a GitHub repository.
-2. Open **Settings → Pages** in your repository.
-3. Under **Source**, choose **Deploy from a branch**, select `main` and `/ (root)`, then click **Save**.
-4. Open your published GitHub Pages URL on your laptop, or install it to your phone's home screen via **Share → Add to Home Screen** (iOS) or **Install App** (Android/Chrome).
+### 2. Backend Setup (`server/`)
+```bash
+cd server
+npm install
+npx prisma generate
+npx prisma db push
+npm run dev
+```
+Configure the required environment variables in `server/.env` (such as `DATABASE_URL`, `JWT_SECRET`, and allowed CORS origins).
+
+### 3. Frontend Setup (`client/`)
+```bash
+cd client
+npm install
+npm run dev
+```
+Set your API base URL in `client/.env` if pointing to a local or custom backend server.
 
 ---
 
-## Multi-Device Sync Setup (Optional)
+## Automated Step Sync Setup (MacroDroid)
 
-By default, **BlockLog** stores all entries locally in your browser's `localStorage`. To sync across devices:
-
-1. Go to [gist.github.com](https://gist.github.com) and create a **Secret Gist** with a file named `consistency-data.json` containing `{}`.
-2. Copy the **Gist ID** from the URL (the alphanumeric string after your username).
-3. Go to **GitHub Settings → Developer settings → Personal access tokens** and generate a token with the **`gist`** scope enabled.
-4. Open **Sync Setup** in the bottom-right corner of **BlockLog**, paste your token and Gist ID, and click **Save & Sync**.
+1. Sign in to **BlockLog** and open **Sync Setup** in the bottom-right corner.
+2. Click **Rotate API Key** and copy the generated raw key (shown once).
+3. In MacroDroid, configure an **HTTP Request** action with:
+   - **Method:** `POST`
+   - **URL:** `https://blocklog-api.onrender.com/api/ingest/steps`
+   - **Content-Type:** `application/json`
+   - **Header:** `x-api-key: <your-raw-api-key>`
+   - **Body:** `{"steps": {lv=today_steps}}`
+   - **Settings:** Enable **Block next actions until complete** and set timeout to `60s`.
 
 ---
 
-## Data Format
+## Keyboard Shortcuts
 
-BlockLog stores all state in a single JSON structure (`consistency-data.json`):
-
-```json
-{
-  "tasks": [
-    { "id": "t1", "label": "Code / build 90m" },
-    { "id": "t2", "label": "Workout / 10k steps" }
-  ],
-  "history": {
-    "2026-12-15": ["t1", "t2"]
-  },
-  "weights": {
-    "2026-12-15": 72.4
-  }
-}
-```
+- `←` / `→` — Switch to previous / next month
+- `T` — Jump to today
+- `/` — Focus the new habit input
 
 ---
 

@@ -1,7 +1,7 @@
-import { FormEvent, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type MouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "./api/client";
-import HabitMatrix from "./components/HabitMatrix";
+import HabitMatrix, { type HabitStats } from "./components/HabitMatrix";
 import TaskList from "./components/TaskList";
 import TrendChart from "./components/TrendChart";
 import SettingsModal from "./components/SettingsModal";
@@ -15,6 +15,8 @@ interface User {
   apiKeyPrefix: string | null;
 }
 
+const STORAGE_THEME_KEY = "blocklog_theme";
+
 export default function App() {
   const queryClient = useQueryClient();
   const [demoMode, setDemoMode] = useState(false);
@@ -24,16 +26,64 @@ export default function App() {
   const [authError, setAuthError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [stats, setStats] = useState<HabitStats>({ todayPct: 0, streak: 0, monthPct: 0 });
+  const [theme, setTheme] = useState<"light" | "dark">(() =>
+    document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light"
+  );
+
+  const handleStatsChange = useCallback((next: HabitStats) => setStats(next), []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    try {
+      window.localStorage.setItem(STORAGE_THEME_KEY, theme);
+    } catch {
+      // ignore
+    }
+    const meta = document.getElementById("meta-theme-color");
+    if (meta) meta.setAttribute("content", theme === "dark" ? "#08090a" : "#f6f7f9");
+  }, [theme]);
+
+  function toggleTheme(e: MouseEvent<HTMLButtonElement>) {
+    const nextTheme = theme === "dark" ? "light" : "dark";
+    const x = e.clientX || window.innerWidth / 2;
+    const y = e.clientY || 32;
+    const maxRadius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+    };
+
+    if (doc.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const transition = doc.startViewTransition(() => {
+        document.documentElement.setAttribute("data-theme", nextTheme);
+        setTheme(nextTheme);
+      });
+      transition.ready
+        .then(() => {
+          document.documentElement.animate(
+            {
+              clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${maxRadius}px at ${x}px ${y}px)`],
+            },
+            { duration: 600, easing: "cubic-bezier(0.22, 1, 0.36, 1)", pseudoElement: "::view-transition-new(root)" }
+          );
+        })
+        .catch(() => {});
+      return;
+    }
+    setTheme(nextTheme);
+  }
 
   const { data: user, isLoading } = useQuery<User | null>({
     queryKey: ["me"],
     queryFn: async () => {
-      try {
-        return await apiFetch<User>("/api/auth/me");
-      } catch {
-        return null;
-      }
-    },
+  try {
+    const res = await apiFetch<User | { user: User }>("/api/auth/me");
+    return "user" in res ? res.user : res;
+  } catch {
+    return null;
+  }
+},
     enabled: !demoMode,
   });
 
@@ -64,77 +114,98 @@ export default function App() {
   }
 
   if (isLoading && !demoMode) {
-    return <div style={{ padding: "2rem" }}>Loading BlockLog...</div>;
+    return <div style={{ padding: "2rem", color: "var(--text-muted)" }}>Loading BlockLog...</div>;
   }
 
   if (!user && !demoMode) {
     return (
-      <main style={{ maxWidth: 400, margin: "12vh auto", padding: "1.5rem" }}>
-        <h1 style={{ marginBottom: "0.5rem" }}>BlockLog</h1>
-        <p style={{ opacity: 0.7, marginBottom: "1.5rem" }}>
-          {isRegister ? "Create an account" : "Sign in to sync your tracker"}
-        </p>
+      <div style={{ minHeight: "100dvh", display: "grid", placeItems: "center", padding: 16 }}>
+        <main className="modal" style={{ maxWidth: 380 }}>
+          <div className="brand" style={{ marginBottom: 4 }}>
+            <img src="/icon.png" alt="BlockLog logo" className="brand-logo" width={28} height={28} />
+            <h1 className="brand-title">BlockLog</h1>
+          </div>
+          <p className="modal-desc">{isRegister ? "Create your account" : "Sign in to sync your tracker"}</p>
 
-        <form onSubmit={handleSubmit} style={{ display: "grid", gap: "0.75rem" }}>
-          <input
-            type="email"
-            placeholder="Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-          <input
-            type="password"
-            placeholder="Password (min 8 chars)"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            minLength={8}
-            required
-          />
-          {authError && (
-            <p style={{ color: "#ef4444", fontSize: "0.875rem" }}>{authError}</p>
-          )}
-          <button type="submit" disabled={submitting}>
-            {submitting ? "Please wait..." : isRegister ? "Register" : "Sign In"}
-          </button>
-        </form>
+          <form onSubmit={handleSubmit} style={{ display: "grid", gap: 10 }}>
+            <input className="input" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <input className="input" type="password" placeholder="Password (min 8 chars)" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required />
+            {authError && <p style={{ color: "var(--danger)", fontSize: 12, margin: 0 }}>{authError}</p>}
+            <button className="btn btn-primary" type="submit" disabled={submitting}>
+              {submitting ? "Please wait..." : isRegister ? "Register" : "Sign In"}
+            </button>
+          </form>
 
-        <div style={{ display: "flex", justifyContent: "space-between", marginTop: "1rem" }}>
-          <button type="button" onClick={() => setIsRegister((v) => !v)}>
-            {isRegister ? "Have an account? Sign in" : "Need an account? Register"}
-          </button>
-          <button type="button" onClick={() => setDemoMode(true)}>
-            Try Demo
-          </button>
-        </div>
-      </main>
+          <div className="modal-actions">
+            <button className="btn btn-ghost" type="button" onClick={() => setIsRegister((v) => !v)}>
+              {isRegister ? "Have an account? Sign in" : "Need an account? Register"}
+            </button>
+            <button className="btn" type="button" onClick={() => setDemoMode(true)}>
+              Try Demo
+            </button>
+          </div>
+        </main>
+      </div>
     );
   }
 
   return (
-    <main style={{ maxWidth: 960, margin: "0 auto", padding: "1.5rem" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem" }}>
-        <div>
-          <h1 style={{ margin: 0 }}>BlockLog</h1>
-          <small style={{ opacity: 0.7 }}>
-            {demoMode ? "Demo Mode (local only)" : user?.email}
-          </small>
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="brand">
+          <img src="/icon.png" alt="BlockLog logo" className="brand-logo" width={28} height={28} />
+          <h1 className="brand-title">BlockLog</h1>
         </div>
-        <div style={{ display: "flex", gap: "0.5rem" }}>
-          {!demoMode && (
-            <button type="button" onClick={() => setShowSettings(true)}>
-              Settings
-            </button>
-          )}
-          <button type="button" onClick={handleLogout}>
-            {demoMode ? "Exit Demo" : "Sign Out"}
+
+        <div className="topbar-right">
+          <div className="stat-group tabular" aria-label="Habit summary">
+            <span className="stat-item">Today <strong>{stats.todayPct}%</strong></span>
+            <span className="stat-item">Streak <strong>{stats.streak}d</strong></span>
+            <span className="stat-item">Month <strong className="is-accent">{stats.monthPct}%</strong></span>
+          </div>
+
+          <button
+            className="theme-toggle"
+            type="button"
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            aria-pressed={theme === "dark"}
+            title="Toggle light / dark theme"
+            onClick={toggleTheme}
+          >
+            <svg className="icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z" />
+            </svg>
+            <svg className="icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
           </button>
         </div>
       </header>
 
-      <HabitMatrix demoMode={demoMode} />
+      <HabitMatrix demoMode={demoMode} onStatsChange={handleStatsChange} />
       <TaskList demoMode={demoMode} />
       <TrendChart demoMode={demoMode} />
+
+      <footer className="footer">
+        <div className="sync-status">
+          <span className={`status-dot${demoMode ? "" : " is-ok"}`} />
+          <span>{demoMode ? "Demo mode (local only)" : `Synced · ${user?.email}`}</span>
+        </div>
+        <div className="footer-actions">
+          <button className="btn btn-ghost" type="button" onClick={() => queryClient.invalidateQueries()}>
+            Refresh
+          </button>
+          {!demoMode && (
+            <button className="btn btn-ghost" type="button" onClick={() => setShowSettings(true)}>
+              Sync Setup
+            </button>
+          )}
+          <button className="btn btn-ghost" type="button" onClick={handleLogout}>
+            {demoMode ? "Exit Demo" : "Sign Out"}
+          </button>
+        </div>
+      </footer>
 
       {showSettings && !demoMode && (
         <SettingsModal
@@ -143,6 +214,6 @@ export default function App() {
           onRotated={() => queryClient.invalidateQueries({ queryKey: ["me"] })}
         />
       )}
-    </main>
+    </div>
   );
 }

@@ -9,9 +9,17 @@ interface Task {
   sortOrder?: number;
 }
 
+type TasksQueryData = Task[] | { tasks: Task[] };
+
 const SWIPE_CLAMP = 120;
 const SWIPE_THRESHOLD = 64;
 const GESTURE_THRESHOLD = 6;
+
+function filterOutTask(prev: TasksQueryData | undefined, id: string): TasksQueryData | undefined {
+  if (!prev) return prev;
+  if (Array.isArray(prev)) return prev.filter((t) => t.id !== id);
+  return { ...prev, tasks: prev.tasks.filter((t) => t.id !== id) };
+}
 
 function Odometer({ count }: { count: number }) {
   const clamped = Math.max(0, Math.min(999, Math.floor(count)));
@@ -56,9 +64,9 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
     { id: "tk_3", text: "Review evening step trend", sortOrder: 2 },
   ]);
 
-  const { data } = useQuery<Task[] | { tasks: Task[] }>({
+  const { data } = useQuery<TasksQueryData>({
     queryKey: ["tasks"],
-    queryFn: () => apiFetch<Task[] | { tasks: Task[] }>("/api/tasks"),
+    queryFn: () => apiFetch<TasksQueryData>("/api/tasks"),
     enabled: !demoMode,
   });
 
@@ -79,7 +87,25 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiFetch<void>(`/api/tasks/${id}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks"] }),
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: ["tasks"] });
+      const previous = qc.getQueryData<TasksQueryData>(["tasks"]);
+      qc.setQueryData<TasksQueryData>(["tasks"], (prev) => filterOutTask(prev, id));
+      return { previous };
+    },
+    onError: (_err, _id, context) => {
+      if (context?.previous) {
+        qc.setQueryData(["tasks"], context.previous);
+      }
+    },
+    onSettled: (_data, _err, id) => {
+      setCompletingIds((prev) => {
+        if (!prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    },
   });
 
   const reorderMutation = useMutation({
@@ -106,14 +132,17 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
   function removeTask(id: string) {
     if (demoMode) {
       setDemoTasks((p) => p.filter((t) => t.id !== id));
-    } else {
-      deleteMutation.mutate(id);
+      setCompletingIds((prev) => {
+        if (!prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      return;
     }
-    setCompletingIds((prev) => {
-      const next = new Set(prev);
-      next.delete(id);
-      return next;
-    });
+
+    qc.setQueryData<TasksQueryData>(["tasks"], (prev) => filterOutTask(prev, id));
+    deleteMutation.mutate(id);
   }
 
   function completeTask(id: string) {

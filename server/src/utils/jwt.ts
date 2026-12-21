@@ -1,3 +1,4 @@
+import type { CookieOptions } from "express";
 import jwt from "jsonwebtoken";
 
 export const AUTH_COOKIE_NAME = "blocklog_token";
@@ -42,21 +43,23 @@ export function verifyAuthToken(token: string, secret: string): JwtUserPayload |
   }
 }
 
-export function getAuthCookieOptions(secure: boolean) {
+export function getAuthCookieOptions(secure: boolean): CookieOptions {
   return {
     httpOnly: true,
-    sameSite: "lax" as const,
+    sameSite: secure ? "none" : "lax",
     secure,
+    partitioned: secure,
     path: "/",
     maxAge: AUTH_TOKEN_TTL_MS,
   };
 }
 
-export function getClearAuthCookieOptions(secure: boolean) {
+export function getClearAuthCookieOptions(secure: boolean): CookieOptions {
   return {
     httpOnly: true,
-    sameSite: "lax" as const,
+    sameSite: secure ? "none" : "lax",
     secure,
+    partitioned: secure,
     path: "/",
   };
 }

@@ -470,6 +470,8 @@ function parseAllowedOrigins(rawOrigin: string): string[] | true {
 
 export function createApp(options: AppOptions = {}): Express {
   const app = express();
+  app.set("trust proxy", 1);
+
   const allowedOrigins = parseAllowedOrigins(
     options.clientUrl ??
       options.corsOrigin ??

@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/api/client.ts","./src/components/habitmatrix.tsx","./src/components/settingsmodal.tsx","./src/components/tasklist.tsx","./src/components/trendchart.tsx"],"version":"5.9.3"}

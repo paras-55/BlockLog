@@ -1,21 +1,24 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export default function SplashOverlay({
   onDone,
 }: {
-  onDone: () => void;
+  onDone?: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [visible, setVisible] = useState(true);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) {
-      onDone();
+      setVisible(false);
+      onDone?.();
       return;
     }
     const ctx = canvas.getContext("2d");
     if (!ctx) {
-      onDone();
+      setVisible(false);
+      onDone?.();
       return;
     }
 
@@ -118,13 +121,16 @@ export default function SplashOverlay({
       if (progress < 1) {
         rafId = window.requestAnimationFrame(frame);
       } else {
-        onDone();
+        setVisible(false);
+        onDone?.();
       }
     }
 
     rafId = window.requestAnimationFrame(frame);
     return () => window.cancelAnimationFrame(rafId);
   }, [onDone]);
+
+  if (!visible) return null;
 
   return (
     <div

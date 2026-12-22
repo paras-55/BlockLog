@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../api/client";
 import { useToast } from "./Toast";
 import TodayStrip from "./TodayStrip";
+import HabitInspectorModal from "./HabitInspectorModal";
 
 export interface Habit {
   id: string;
@@ -189,6 +190,7 @@ export default function HabitMatrix({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState("");
   const [showArchived, setShowArchived] = useState(false);
+  const [inspectingHabit, setInspectingHabit] = useState<Habit | null>(null);
 
   const [demoHabits, setDemoHabits] = useState<Habit[]>([
     { id: "h_workout", name: "Workout", sortOrder: 0, archived: false, logs: ["2026-12-16", "2026-12-17", "2026-12-18", todayKey] },
@@ -659,7 +661,12 @@ export default function HabitMatrix({
                       ) : (
                         <span
                           className="habit-name"
-                          title={isArchived ? "Archived habit" : "Double-click to rename"}
+                          style={{ cursor: "pointer" }}
+                          title={isArchived ? "Click to inspect" : "Click to inspect · Double-click to rename"}
+                          onClick={() => {
+                            if (habit.id.startsWith("temp-")) return;
+                            setInspectingHabit(habit);
+                          }}
                           onDoubleClick={() => {
                             if (isArchived || habit.id.startsWith("temp-")) return;
                             setEditingId(habit.id);
@@ -723,6 +730,15 @@ export default function HabitMatrix({
         />
         <button className="btn btn-primary" type="submit">+ Add</button>
       </form>
+
+      {inspectingHabit && (
+        <HabitInspectorModal
+          habit={inspectingHabit}
+          allHabits={activeHabits}
+          logsMap={logsMap}
+          onClose={() => setInspectingHabit(null)}
+        />
+      )}
     </section>
   );
 }

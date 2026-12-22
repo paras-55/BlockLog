@@ -7,6 +7,7 @@ import {
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../api/client";
+import { useToast } from "./Toast";
 
 interface Task {
   id: string;
@@ -22,12 +23,6 @@ interface PendingDelete {
   index: number;
   timerId: number;
   action: "complete" | "delete";
-}
-
-interface ToastState {
-  message: string;
-  kind: "undo" | "error";
-  taskId?: string;
 }
 
 const SWIPE_CLAMP = 120;
@@ -88,14 +83,13 @@ function Odometer({ count }: { count: number }) {
 
 export default function TaskList({ demoMode }: { demoMode: boolean }) {
   const qc = useQueryClient();
+  const { showToast, showError } = useToast();
   const listRef = useRef<HTMLUListElement>(null);
   const pendingDeletesRef = useRef({} as Record<string, PendingDelete>);
-  const errorTimerRef = useRef<number | null>(null);
 
   const [text, setText] = useState("");
   const [completingIds, setCompletingIds] = useState<Set<string>>(new Set());
   const [liftingId, setLiftingId] = useState<string | null>(null);
-  const [toast, setToast] = useState<ToastState | null>(null);
   const [demoTasks, setDemoTasks] = useState<Task[]>([
     { id: "tk_1", text: "Complete daily workout", sortOrder: 0 },
     { id: "tk_2", text: "Read 20 pages", sortOrder: 1 },
@@ -109,17 +103,8 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
   });
 
   const allTasks: Task[] = demoMode ? demoTasks : getTaskArray(data);
-
   const tasks = allTasks.filter((t) => !t.completed);
   const remainingCount = tasks.filter((t) => !completingIds.has(t.id)).length;
-
-  function showError(message = "Couldn't sync — reverted") {
-    if (errorTimerRef.current) window.clearTimeout(errorTimerRef.current);
-    setToast({ message, kind: "error" });
-    errorTimerRef.current = window.setTimeout(() => {
-      setToast((curr) => (curr?.kind === "error" ? null : curr));
-    }, 3200);
-  }
 
   const addMutation = useMutation({
     mutationFn: (taskText: string) =>
@@ -217,7 +202,6 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
     window.addEventListener("pagehide", flushPending);
     return () => {
       window.removeEventListener("pagehide", flushPending);
-      if (errorTimerRef.current) window.clearTimeout(errorTimerRef.current);
       flushPending();
     };
   }, [demoMode]);
@@ -232,6 +216,30 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
       addMutation.mutate(trimmed);
     }
     setText("");
+  }
+
+  function restorePending(id: string) {
+    const entry = pendingDeletesRef.current[id];
+    if (!entry) return;
+
+    window.clearTimeout(entry.timerId);
+    delete pendingDeletesRef.current[id];
+
+    const restoreInto = (list: Task[]) => {
+      if (list.some((t) => t.id === entry.task.id)) return list;
+      const copy = [...list];
+      const insertAt = Math.max(0, Math.min(entry.index, copy.length));
+      copy.splice(insertAt, 0, entry.task);
+      return copy;
+    };
+
+    if (demoMode) {
+      setDemoTasks((p) => restoreInto(p));
+    } else {
+      qc.setQueryData<TasksQueryData>(["tasks"], (prev) =>
+        setTaskArray(prev, restoreInto(getTaskArray(prev)))
+      );
+    }
   }
 
   function commitRemoveWithUndo(id: string, action: "complete" | "delete") {
@@ -261,45 +269,18 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
 
     const timerId = window.setTimeout(() => {
       delete pendingDeletesRef.current[id];
-      setToast((curr) => (curr?.kind === "undo" && curr.taskId === id ? null : curr));
       if (!demoMode && !id.startsWith("temp-")) {
         deleteMutation.mutate(id);
       }
     }, UNDO_WINDOW_MS);
 
     pendingDeletesRef.current[id] = { task, index, timerId, action };
-    setToast({
+    showToast({
       message: action === "complete" ? "Task completed" : "Task deleted",
       kind: "undo",
-      taskId: id,
+      durationMs: UNDO_WINDOW_MS,
+      onUndo: () => restorePending(id),
     });
-  }
-
-  function handleUndo() {
-    if (!toast?.taskId) return;
-    const entry = pendingDeletesRef.current[toast.taskId];
-    if (!entry) return;
-
-    window.clearTimeout(entry.timerId);
-    delete pendingDeletesRef.current[toast.taskId];
-
-    const restoreInto = (list: Task[]) => {
-      if (list.some((t) => t.id === entry.task.id)) return list;
-      const copy = [...list];
-      const insertAt = Math.max(0, Math.min(entry.index, copy.length));
-      copy.splice(insertAt, 0, entry.task);
-      return copy;
-    };
-
-    if (demoMode) {
-      setDemoTasks((p) => restoreInto(p));
-    } else {
-      qc.setQueryData<TasksQueryData>(["tasks"], (prev) =>
-        setTaskArray(prev, restoreInto(getTaskArray(prev)))
-      );
-    }
-
-    setToast(null);
   }
 
   function completeTask(id: string) {
@@ -327,7 +308,6 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
     let mode: "pending" | "swipe" | "lift" = "pending";
     let currentDx = 0;
 
-    // Sibling FLIP tracking for smooth card-lift reordering
     const initialNodes = Array.from(list.children) as HTMLLIElement[];
     const itemOrder = initialNodes.map((el) => el.getAttribute("data-id") || "");
     const initialCenters = new Map<string, number>();
@@ -351,7 +331,6 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
       mode = "lift";
       setLiftingId(task.id);
 
-      // Subtle tactile feedback on mobile
       if (typeof navigator !== "undefined" && "vibrate" in navigator) {
         try {
           navigator.vibrate(18);
@@ -424,7 +403,6 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
       const dy = ev.clientY - startY;
 
       if (mode === "pending") {
-        // If user moves before hold completes: horizontal = swipe, vertical = let page scroll
         if (Math.abs(dx) > GESTURE_THRESHOLD && Math.abs(dx) > Math.abs(dy)) {
           window.clearTimeout(holdTimer);
           mode = "swipe";
@@ -490,7 +468,6 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
           }
         }
 
-        // Clear inline transforms cleanly before React commits the new order
         list!.classList.remove("is-reordering");
         li.classList.remove("is-lifted");
         initialNodes.forEach((node) => {
@@ -565,7 +542,6 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
               className={`task${isDone ? " is-done" : ""}${isLifted ? " is-lifted" : ""}`}
               onPointerDown={(e) => handlePointerDown(e, task)}
               onContextMenu={(e) => {
-                // Prevent native long-press menu from interrupting card lift on touch
                 if (liftingId === task.id) e.preventDefault();
               }}
             >
@@ -602,21 +578,6 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
 
       {tasks.length === 0 && (
         <div className="task-empty">All clear. Add a task above.</div>
-      )}
-
-      {toast && (
-        <div
-          className={`task-toast${toast.kind === "error" ? " is-error" : ""}`}
-          role="status"
-          aria-live="polite"
-        >
-          <span>{toast.message}</span>
-          {toast.kind === "undo" && (
-            <button type="button" className="task-toast-undo" onClick={handleUndo}>
-              Undo
-            </button>
-          )}
-        </div>
       )}
     </section>
   );

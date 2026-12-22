@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../api/client";
 import { useToast } from "./Toast";
+import TodayStrip from "./TodayStrip";
 
 export interface Habit {
   id: string;
@@ -421,6 +422,13 @@ export default function HabitMatrix({
   return (
     <section className="card" aria-labelledby="habits-heading">
       <h2 id="habits-heading" className="sr-only">Monthly Habit Tracker</h2>
+
+      <TodayStrip
+        habits={habits}
+        logsMap={logsMap}
+        todayKey={todayKey}
+        onToggle={handleToggle}
+      />
 
       <div className="matrix-toolbar">
         <div className="month-nav">

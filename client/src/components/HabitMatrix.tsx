@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../api/client";
+import { useToast } from "./Toast";
 
 export interface Habit {
   id: string;
@@ -14,6 +15,8 @@ interface HabitsResponse {
   habits: Habit[];
   logs?: Record<string, string[]>;
 }
+
+type HabitsQueryData = HabitsResponse | Habit[];
 
 export interface HabitStats {
   todayPct: number;
@@ -43,11 +46,11 @@ function setDateInList(list: string[] | undefined, date: string, completed: bool
 }
 
 function updateCachedHabitLog(
-  prev: HabitsResponse | Habit[] | undefined,
+  prev: HabitsQueryData | undefined,
   id: string,
   date: string,
   completed: boolean
-): HabitsResponse | Habit[] | undefined {
+): HabitsQueryData | undefined {
   if (!prev) return prev;
   if (Array.isArray(prev)) {
     return prev.map((h) => (h.id === id ? { ...h, logs: setDateInList(h.logs, date, completed) } : h));
@@ -69,6 +72,64 @@ function updateCachedHabitLog(
   };
 }
 
+function appendCachedHabit(
+  prev: HabitsQueryData | undefined,
+  habit: Habit
+): HabitsQueryData {
+  if (!prev) return [habit];
+  if (Array.isArray(prev)) return [...prev, habit];
+  return {
+    ...prev,
+    habits: [...prev.habits, habit],
+    logs: prev.logs ? { ...prev.logs, [habit.id]: habit.logs ?? [] } : undefined,
+  };
+}
+
+function replaceCachedHabit(
+  prev: HabitsQueryData | undefined,
+  tempId: string,
+  created: Habit
+): HabitsQueryData | undefined {
+  if (!prev) return prev;
+  if (Array.isArray(prev)) {
+    return prev.map((h) => (h.id === tempId ? { ...created, logs: created.logs ?? h.logs ?? [] } : h));
+  }
+  let nextLogs = prev.logs;
+  if (prev.logs) {
+    const existingLogs = prev.logs[tempId] ?? created.logs ?? [];
+    const copy = { ...prev.logs };
+    delete copy[tempId];
+    copy[created.id] = existingLogs;
+    nextLogs = copy;
+  }
+  return {
+    ...prev,
+    habits: prev.habits.map((h) =>
+      h.id === tempId ? { ...created, logs: created.logs ?? h.logs ?? [] } : h
+    ),
+    logs: nextLogs,
+  };
+}
+
+function removeCachedHabit(
+  prev: HabitsQueryData | undefined,
+  id: string
+): HabitsQueryData | undefined {
+  if (!prev) return prev;
+  if (Array.isArray(prev)) return prev.filter((h) => h.id !== id);
+  let nextLogs = prev.logs;
+  if (prev.logs) {
+    const copy = { ...prev.logs };
+    delete copy[id];
+    nextLogs = copy;
+  }
+  return {
+    ...prev,
+    habits: prev.habits.filter((h) => h.id !== id),
+    logs: nextLogs,
+  };
+}
+
 export default function HabitMatrix({
   demoMode,
   onStatsChange,
@@ -77,6 +138,7 @@ export default function HabitMatrix({
   onStatsChange: (stats: HabitStats) => void;
 }) {
   const qc = useQueryClient();
+  const { showError } = useToast();
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const now = useMemo(() => new Date(), []);
@@ -100,9 +162,9 @@ export default function HabitMatrix({
   const to = `${viewYear}-${pad2(viewMonth + 1)}-${pad2(daysInMonth)}`;
   const queryKey = ["habits", from, to] as const;
 
-  const { data } = useQuery<HabitsResponse | Habit[]>({
+  const { data } = useQuery<HabitsQueryData>({
     queryKey,
-    queryFn: () => apiFetch<HabitsResponse | Habit[]>(`/api/habits?from=${from}&to=${to}`),
+    queryFn: () => apiFetch<HabitsQueryData>(`/api/habits?from=${from}&to=${to}`),
     enabled: !demoMode,
   });
 
@@ -164,11 +226,36 @@ export default function HabitMatrix({
 
   const addMutation = useMutation({
     mutationFn: (habitName: string) =>
-      apiFetch<Habit>("/api/habits", {
+      apiFetch<Habit | { habit: Habit }>("/api/habits", {
         method: "POST",
         body: JSON.stringify({ name: habitName }),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["habits"] }),
+    onMutate: async (habitName) => {
+      await qc.cancelQueries({ queryKey });
+      const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const tempHabit: Habit = { id: tempId, name: habitName, logs: [] };
+      qc.setQueryData<HabitsQueryData>(queryKey, (prev) => appendCachedHabit(prev, tempHabit));
+      return { tempId };
+    },
+    onSuccess: (res, _vars, context) => {
+      if (!context?.tempId) return;
+      const created = "habit" in res ? res.habit : res;
+      if (!created?.id || !created?.name) {
+        qc.invalidateQueries({ queryKey: ["habits"] });
+        return;
+      }
+      qc.setQueryData<HabitsQueryData>(queryKey, (prev) =>
+        replaceCachedHabit(prev, context.tempId, created)
+      );
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.tempId) {
+        qc.setQueryData<HabitsQueryData>(queryKey, (prev) =>
+          removeCachedHabit(prev, context.tempId)
+        );
+      }
+      showError("Couldn't add habit — reverted");
+    },
   });
 
   const renameMutation = useMutation({
@@ -179,8 +266,8 @@ export default function HabitMatrix({
       }),
     onMutate: async ({ id, habitName }) => {
       await qc.cancelQueries({ queryKey });
-      const previous = qc.getQueryData<HabitsResponse | Habit[]>(queryKey);
-      qc.setQueryData<HabitsResponse | Habit[]>(queryKey, (prev) => {
+      const previous = qc.getQueryData<HabitsQueryData>(queryKey);
+      qc.setQueryData<HabitsQueryData>(queryKey, (prev) => {
         if (!prev) return prev;
         if (Array.isArray(prev)) return prev.map((h) => (h.id === id ? { ...h, name: habitName } : h));
         return {
@@ -192,6 +279,7 @@ export default function HabitMatrix({
     },
     onError: (_err, _vars, context) => {
       if (context?.previous) qc.setQueryData(queryKey, context.previous);
+      showError("Couldn't rename habit — reverted");
     },
   });
 
@@ -203,14 +291,15 @@ export default function HabitMatrix({
       }),
     onMutate: async ({ id, date, completed }) => {
       await qc.cancelQueries({ queryKey });
-      qc.setQueryData<HabitsResponse | Habit[]>(queryKey, (prev) =>
+      qc.setQueryData<HabitsQueryData>(queryKey, (prev) =>
         updateCachedHabitLog(prev, id, date, completed)
       );
     },
     onError: (_err, { id, date, completed }) => {
-      qc.setQueryData<HabitsResponse | Habit[]>(queryKey, (prev) =>
+      qc.setQueryData<HabitsQueryData>(queryKey, (prev) =>
         updateCachedHabitLog(prev, id, date, !completed)
       );
+      showError("Couldn't save check-in — reverted");
     },
   });
 
@@ -218,19 +307,13 @@ export default function HabitMatrix({
     mutationFn: (id: string) => apiFetch<void>(`/api/habits/${id}`, { method: "DELETE" }),
     onMutate: async (id) => {
       await qc.cancelQueries({ queryKey });
-      const previous = qc.getQueryData<HabitsResponse | Habit[]>(queryKey);
-      qc.setQueryData<HabitsResponse | Habit[]>(queryKey, (prev) => {
-        if (!prev) return prev;
-        if (Array.isArray(prev)) return prev.filter((h) => h.id !== id);
-        return {
-          ...prev,
-          habits: prev.habits.filter((h) => h.id !== id),
-        };
-      });
+      const previous = qc.getQueryData<HabitsQueryData>(queryKey);
+      qc.setQueryData<HabitsQueryData>(queryKey, (prev) => removeCachedHabit(prev, id));
       return { previous };
     },
     onError: (_err, _id, context) => {
       if (context?.previous) qc.setQueryData(queryKey, context.previous);
+      showError("Couldn't delete habit — reverted");
     },
   });
 
@@ -302,6 +385,7 @@ export default function HabitMatrix({
   }
 
   function handleToggle(id: string, date: string, currentlyDone: boolean) {
+    if (id.startsWith("temp-")) return;
     if (demoMode) {
       setDemoHabits((prev) =>
         prev.map((h) =>
@@ -316,7 +400,7 @@ export default function HabitMatrix({
   function finishRename(habit: Habit, save: boolean) {
     const trimmed = editingText.trim();
     setEditingId(null);
-    if (!save || !trimmed || trimmed === habit.name) return;
+    if (!save || !trimmed || trimmed === habit.name || habit.id.startsWith("temp-")) return;
     if (demoMode) {
       setDemoHabits((prev) => prev.map((h) => (h.id === habit.id ? { ...h, name: trimmed } : h)));
     } else {
@@ -404,6 +488,7 @@ export default function HabitMatrix({
                           className="habit-name"
                           title="Double-click to rename"
                           onDoubleClick={() => {
+                            if (habit.id.startsWith("temp-")) return;
                             setEditingId(habit.id);
                             setEditingText(habit.name);
                           }}
@@ -419,6 +504,7 @@ export default function HabitMatrix({
                         className="habit-del"
                         aria-label={`Delete ${habit.name}`}
                         onClick={() => {
+                          if (habit.id.startsWith("temp-")) return;
                           if (!window.confirm(`Delete habit "${habit.name}" and its history?`)) return;
                           if (demoMode) setDemoHabits((p) => p.filter((x) => x.id !== habit.id));
                           else deleteMutation.mutate(habit.id);

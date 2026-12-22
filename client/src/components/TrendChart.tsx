@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../api/client";
+import { useToast } from "./Toast";
 
 interface Point {
   date: string;
@@ -24,8 +25,30 @@ function toDateKey(d: Date): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
+function parseDateKey(dateKey: string): number {
+  const parts = dateKey.split("-").map(Number);
+  return Date.UTC(parts[0] ?? 1970, (parts[1] ?? 1) - 1, parts[2] ?? 1);
+}
+
 function shortDate(dateKey: string): string {
   return dateKey.slice(5);
+}
+
+function computeRollingAverage(allSorted: Point[], windowDays = 7): Point[] {
+  const windowMs = (windowDays - 1) * 86_400_000;
+  return allSorted.map((pt, i) => {
+    const ptMs = parseDateKey(pt.date);
+    let sum = 0;
+    let count = 0;
+    for (let j = i; j >= 0; j--) {
+      const cand = allSorted[j];
+      if (!cand) break;
+      if (ptMs - parseDateKey(cand.date) > windowMs) break;
+      sum += cand.value;
+      count += 1;
+    }
+    return { date: pt.date, value: Number((sum / (count || 1)).toFixed(2)) };
+  });
 }
 
 function niceNum(range: number, round: boolean): number {
@@ -70,6 +93,7 @@ function computeScale(minVal: number, maxVal: number, forceZero: boolean, maxTic
 function SvgChart({
   kind,
   data,
+  overlay,
   goal,
   forceZero,
   dashToday,
@@ -82,6 +106,7 @@ function SvgChart({
 }: {
   kind: "weight" | "steps";
   data: Point[];
+  overlay?: Point[];
   goal: number | null;
   forceZero: boolean;
   dashToday: boolean;
@@ -126,6 +151,9 @@ function SvgChart({
   const plotH = height - padT - padB;
 
   const vals = data.map((p) => p.value);
+  if (overlay) {
+    for (const p of overlay) vals.push(p.value);
+  }
   if (goal !== null) vals.push(goal);
   const scale = computeScale(Math.min(...vals), Math.max(...vals), forceZero, 4);
 
@@ -147,6 +175,17 @@ function SvgChart({
       : [0, Math.round((data.length - 1) / 3), Math.round(((data.length - 1) * 2) / 3), data.length - 1];
 
   const solidPtsStr = solidSlice.map((p, i) => `${xPos(i)},${yPos(p.value)}`).join(" ");
+  const overlayMap = overlay ? new Map(overlay.map((p) => [p.date, p.value])) : null;
+  const overlayPtsStr =
+    overlay && overlayMap
+      ? data
+          .map((p, i) => {
+            const v = overlayMap.get(p.date);
+            return v !== undefined ? `${xPos(i)},${yPos(v)}` : null;
+          })
+          .filter((s): s is string => s !== null)
+          .join(" ")
+      : "";
 
   return (
     <div className="chart-canvas" ref={boxRef}>
@@ -186,6 +225,19 @@ function SvgChart({
           </>
         )}
 
+        {overlay && data.length >= 2 && overlayPtsStr && (
+          <polyline
+            points={overlayPtsStr}
+            fill="none"
+            stroke="var(--text-muted)"
+            strokeOpacity="0.85"
+            strokeWidth="1.6"
+            strokeDasharray="5 3"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        )}
+
         {splitToday && prevPt && lastPt && (
           <line
             x1={xPos(lastIdx - 1)}
@@ -213,6 +265,12 @@ function SvgChart({
           const cy = yPos(p.value);
           const isHollow = dashToday && p.date === todayKey;
           const isSelected = selectedDate === p.date;
+          const avgVal = overlayMap?.get(p.date);
+          const tipText =
+            avgVal !== undefined
+              ? `${shortDate(p.date)}: ${valueFmt(p.value)} (7d avg ${valueFmt(avgVal)})`
+              : `${shortDate(p.date)}: ${valueFmt(p.value)}`;
+
           return (
             <g key={p.date}>
               <circle
@@ -229,7 +287,7 @@ function SvgChart({
                 r={12}
                 fill="transparent"
                 style={{ cursor: "pointer" }}
-                onPointerEnter={() => setTip({ x: cx, y: cy, text: `${shortDate(p.date)}: ${valueFmt(p.value)}` })}
+                onPointerEnter={() => setTip({ x: cx, y: cy, text: tipText })}
                 onPointerLeave={() => setTip(null)}
                 onClick={() => onSelect(p.date)}
               />
@@ -250,10 +308,12 @@ function SvgChart({
 
 export default function TrendChart({ demoMode }: { demoMode: boolean }) {
   const qc = useQueryClient();
+  const { showError } = useToast();
   const todayKey = useMemo(() => toDateKey(new Date()), []);
   const [weightRange, setWeightRange] = useState<RangeKey>("30");
   const [stepsRange, setStepsRange] = useState<RangeKey>("30");
   const [excludeTodaySteps, setExcludeTodaySteps] = useState(true);
+  const [showMovingAvg, setShowMovingAvg] = useState(true);
 
   const [selectedWeightDate, setSelectedWeightDate] = useState<string | null>(null);
   const [selectedStepsDate, setSelectedStepsDate] = useState<string | null>(null);
@@ -267,7 +327,12 @@ export default function TrendChart({ demoMode }: { demoMode: boolean }) {
   const [sGoalVal, setSGoalVal] = useState("");
 
   const [demoData, setDemoData] = useState<MetricsResponse>({
-    weights: [{ date: "2026-12-16", weightKg: 66.7 }],
+    weights: [
+      { date: "2026-12-16", weightKg: 66.7 },
+      { date: "2026-12-18", weightKg: 67.0 },
+      { date: "2026-12-20", weightKg: 66.9 },
+      { date: "2026-12-22", weightKg: 67.2 },
+    ],
     steps: [
       { date: "2026-12-16", steps: 15700 },
       { date: "2026-12-17", steps: 15400 },
@@ -306,13 +371,33 @@ export default function TrendChart({ demoMode }: { demoMode: boolean }) {
     return sorted.filter((p) => p.date >= key);
   };
 
-  const allWeights: Point[] = (metrics?.weights ?? []).map((w) => ({ date: w.date, value: Number(w.weightKg) }));
-  const allSteps: Point[] = (metrics?.steps ?? []).map((s) => ({ date: s.date, value: Number(s.steps) }));
+  const allWeights: Point[] = useMemo(
+    () =>
+      (metrics?.weights ?? [])
+        .map((w) => ({ date: w.date, value: Number(w.weightKg) }))
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    [metrics?.weights]
+  );
+
+  const allSteps: Point[] = useMemo(
+    () =>
+      (metrics?.steps ?? [])
+        .map((s) => ({ date: s.date, value: Number(s.steps) }))
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    [metrics?.steps]
+  );
+
+  const weightAvgAll = useMemo(() => computeRollingAverage(allWeights, 7), [allWeights]);
 
   const wSeries = filterPoints(allWeights, weightRange);
+  const wAvgSeries = useMemo(() => {
+    const map = new Map(weightAvgAll.map((p) => [p.date, p.value]));
+    return wSeries.map((p) => ({ date: p.date, value: map.get(p.date) ?? p.value }));
+  }, [wSeries, weightAvgAll]);
   const sSeries = filterPoints(allSteps, stepsRange);
 
   const wLatest = allWeights[allWeights.length - 1] ?? null;
+  const wAvgLatest = weightAvgAll[weightAvgAll.length - 1] ?? null;
   const sLatest = allSteps[allSteps.length - 1] ?? null;
   const wChange =
     wSeries.length >= 2 && wSeries[wSeries.length - 1] && wSeries[0]
@@ -322,45 +407,102 @@ export default function TrendChart({ demoMode }: { demoMode: boolean }) {
   const avgPool = excludeTodaySteps ? sSeries.filter((p) => p.date !== todayKey) : sSeries;
   const sAvg = avgPool.length ? Math.round(avgPool.reduce((sum, p) => sum + p.value, 0) / avgPool.length) : null;
 
-  const activeWeightSel =
-    allWeights.find((p) => p.date === selectedWeightDate) ?? wLatest;
-  const activeStepsSel =
-    allSteps.find((p) => p.date === selectedStepsDate) ?? sLatest;
+  const activeWeightSel = allWeights.find((p) => p.date === selectedWeightDate) ?? wLatest;
+  const activeStepsSel = allSteps.find((p) => p.date === selectedStepsDate) ?? sLatest;
 
   const putWeight = useMutation({
     mutationFn: ({ date, weightKg }: { date: string; weightKg: number }) =>
       apiFetch<unknown>(`/api/metrics/weights/${date}`, { method: "PUT", body: JSON.stringify({ weightKg }) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["metrics"] }),
+    onMutate: async ({ date, weightKg }) => {
+      await qc.cancelQueries({ queryKey: ["metrics"] });
+      const previous = qc.getQueryData<MetricsResponse>(["metrics"]);
+      qc.setQueryData<MetricsResponse>(["metrics"], (prev) => {
+        if (!prev) return prev;
+        const nextWeights = [...prev.weights.filter((x) => x.date !== date), { date, weightKg }].sort((a, b) =>
+          a.date.localeCompare(b.date)
+        );
+        return { ...prev, weights: nextWeights };
+      });
+      return { previous };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) qc.setQueryData(["metrics"], context.previous);
+      showError("Couldn't log weight — reverted");
+    },
   });
 
   const delWeight = useMutation({
     mutationFn: (date: string) => apiFetch<void>(`/api/metrics/weights/${date}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["metrics"] }),
+    onMutate: async (date) => {
+      await qc.cancelQueries({ queryKey: ["metrics"] });
+      const previous = qc.getQueryData<MetricsResponse>(["metrics"]);
+      qc.setQueryData<MetricsResponse>(["metrics"], (prev) => {
+        if (!prev) return prev;
+        return { ...prev, weights: prev.weights.filter((x) => x.date !== date) };
+      });
+      return { previous };
+    },
+    onError: (_err, _date, context) => {
+      if (context?.previous) qc.setQueryData(["metrics"], context.previous);
+      showError("Couldn't delete weight entry — reverted");
+    },
   });
 
   const putSteps = useMutation({
     mutationFn: ({ date, steps }: { date: string; steps: number }) =>
       apiFetch<unknown>(`/api/metrics/steps/${date}`, { method: "PUT", body: JSON.stringify({ steps }) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["metrics"] }),
+    onMutate: async ({ date, steps }) => {
+      await qc.cancelQueries({ queryKey: ["metrics"] });
+      const previous = qc.getQueryData<MetricsResponse>(["metrics"]);
+      qc.setQueryData<MetricsResponse>(["metrics"], (prev) => {
+        if (!prev) return prev;
+        const nextSteps = [...prev.steps.filter((x) => x.date !== date), { date, steps }].sort((a, b) =>
+          a.date.localeCompare(b.date)
+        );
+        return { ...prev, steps: nextSteps };
+      });
+      return { previous };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) qc.setQueryData(["metrics"], context.previous);
+      showError("Couldn't log steps — reverted");
+    },
   });
 
   const patchGoals = useMutation({
     mutationFn: (payload: { weightGoalKg?: number | null; stepsGoal?: number | null }) =>
       apiFetch<unknown>("/api/metrics/goals", { method: "PATCH", body: JSON.stringify(payload) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["metrics"] }),
+    onMutate: async (payload) => {
+      await qc.cancelQueries({ queryKey: ["metrics"] });
+      const previous = qc.getQueryData<MetricsResponse>(["metrics"]);
+      qc.setQueryData<MetricsResponse>(["metrics"], (prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          weightGoalKg: payload.weightGoalKg !== undefined ? payload.weightGoalKg : prev.weightGoalKg,
+          stepsGoal: payload.stepsGoal !== undefined ? payload.stepsGoal : prev.stepsGoal,
+        };
+      });
+      return { previous };
+    },
+    onError: (_err, _payload, context) => {
+      if (context?.previous) qc.setQueryData(["metrics"], context.previous);
+      showError("Couldn't update goal — reverted");
+    },
   });
 
   function handleWeightLog(e: FormEvent) {
     e.preventDefault();
     const v = parseFloat(wVal);
     if (!wDate || Number.isNaN(v)) return;
+    const rounded = Number(v.toFixed(1));
     if (demoMode) {
       setDemoData((p) => ({
         ...p,
-        weights: [...p.weights.filter((x) => x.date !== wDate), { date: wDate, weightKg: Number(v.toFixed(1)) }],
+        weights: [...p.weights.filter((x) => x.date !== wDate), { date: wDate, weightKg: rounded }],
       }));
     } else {
-      putWeight.mutate({ date: wDate, weightKg: Number(v.toFixed(1)) });
+      putWeight.mutate({ date: wDate, weightKg: rounded });
     }
     setSelectedWeightDate(wDate);
     setWVal("");
@@ -401,6 +543,7 @@ export default function TrendChart({ demoMode }: { demoMode: boolean }) {
             <h2 className="chart-title">Weight Trend</h2>
             <div className="chart-metrics tabular">
               <span>Latest: <strong>{wLatest ? `${wLatest.value.toFixed(1)} kg` : "—"}</strong></span>
+              <span>7D avg: <strong>{wAvgLatest ? `${wAvgLatest.value.toFixed(1)} kg` : "—"}</strong></span>
               <span>Change: <strong>{`${wChange >= 0 ? "+" : ""}${wChange.toFixed(1)} kg`}</strong></span>
               {weightGoal !== null && (
                 <span>Target: <strong className="is-goal">{`${weightGoal.toFixed(1)} kg`}</strong></span>
@@ -427,11 +570,20 @@ export default function TrendChart({ demoMode }: { demoMode: boolean }) {
               ? `${weightGoal - wLatest.value >= 0 ? "+" : ""}${(weightGoal - wLatest.value).toFixed(1)} kg to target`
               : ""}
           </span>
+          <button
+            className={`toggle-chip${showMovingAvg ? " is-active" : ""}`}
+            type="button"
+            aria-pressed={showMovingAvg}
+            onClick={() => setShowMovingAvg((v) => !v)}
+          >
+            7D avg
+          </button>
         </div>
 
         <SvgChart
           kind="weight"
           data={wSeries}
+          overlay={showMovingAvg && wSeries.length >= 2 ? wAvgSeries : undefined}
           goal={weightGoal}
           forceZero={false}
           dashToday={false}

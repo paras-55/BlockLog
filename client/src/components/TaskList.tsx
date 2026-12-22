@@ -123,7 +123,10 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
 
   const addMutation = useMutation({
     mutationFn: (taskText: string) =>
-      apiFetch<Task>("/api/tasks", { method: "POST", body: JSON.stringify({ text: taskText }) }),
+      apiFetch<Task | { task: Task }>("/api/tasks", {
+        method: "POST",
+        body: JSON.stringify({ text: taskText }),
+      }),
     onMutate: async (taskText) => {
       await qc.cancelQueries({ queryKey: ["tasks"] });
       const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -138,8 +141,13 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
       );
       return { tempId };
     },
-    onSuccess: (created, _vars, context) => {
+    onSuccess: (res, _vars, context) => {
       if (!context?.tempId) return;
+      const created = "task" in res ? res.task : res;
+      if (!created?.id || !created?.text) {
+        qc.invalidateQueries({ queryKey: ["tasks"] });
+        return;
+      }
       qc.setQueryData<TasksQueryData>(["tasks"], (prev) =>
         setTaskArray(
           prev,

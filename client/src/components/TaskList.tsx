@@ -89,7 +89,7 @@ function Odometer({ count }: { count: number }) {
 export default function TaskList({ demoMode }: { demoMode: boolean }) {
   const qc = useQueryClient();
   const listRef = useRef<HTMLUListElement>(null);
-  const pendingDeletesRef = useRef>(new Map());
+  const pendingDeletesRef = useRef({} as Record<string, PendingDelete>);
   const errorTimerRef = useRef<number | null>(null);
 
   const [text, setText] = useState("");
@@ -197,13 +197,14 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
   // Flush any pending Undo deletes if the user closes/refreshes the tab
   useEffect(() => {
     const flushPending = () => {
-      pendingDeletesRef.current.forEach((entry) => {
+      const pending = pendingDeletesRef.current;
+      Object.values(pending).forEach((entry) => {
         window.clearTimeout(entry.timerId);
         if (!demoMode && !entry.task.id.startsWith("temp-")) {
           deleteMutation.mutate(entry.task.id);
         }
       });
-      pendingDeletesRef.current.clear();
+      pendingDeletesRef.current = {};
     };
     window.addEventListener("pagehide", flushPending);
     return () => {
@@ -247,18 +248,18 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
 
     if (!task) return;
 
-    const existing = pendingDeletesRef.current.get(id);
+    const existing = pendingDeletesRef.current[id];
     if (existing) window.clearTimeout(existing.timerId);
 
     const timerId = window.setTimeout(() => {
-      pendingDeletesRef.current.delete(id);
+      delete pendingDeletesRef.current[id];
       setToast((curr) => (curr?.kind === "undo" && curr.taskId === id ? null : curr));
       if (!demoMode && !id.startsWith("temp-")) {
         deleteMutation.mutate(id);
       }
     }, UNDO_WINDOW_MS);
 
-    pendingDeletesRef.current.set(id, { task, index, timerId, action });
+    pendingDeletesRef.current[id] = { task, index, timerId, action };
     setToast({
       message: action === "complete" ? "Task completed" : "Task deleted",
       kind: "undo",
@@ -268,11 +269,11 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
 
   function handleUndo() {
     if (!toast?.taskId) return;
-    const entry = pendingDeletesRef.current.get(toast.taskId);
+    const entry = pendingDeletesRef.current[toast.taskId];
     if (!entry) return;
 
     window.clearTimeout(entry.timerId);
-    pendingDeletesRef.current.delete(toast.taskId);
+    delete pendingDeletesRef.current[toast.taskId];
 
     const restoreInto = (list: Task[]) => {
       if (list.some((t) => t.id === entry.task.id)) return list;

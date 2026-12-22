@@ -1,134 +1,144 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef } from "react";
 
-interface Block {
-  id: string;
-  col: number;
-  row: number;
-  color: string;
-  tx: number;
-  ty: number;
-  rot: number;
-  delay: number;
-}
-
-const GRID_SIZE = 7;
-
-// 7x7 pixel staircase matching BlockLog's brand mark
-const LOGO_BLOCKS: Array<{ col: number; row: number; color: string }> = [
-  // Step 1 (bottom-left)
-  { col: 0, row: 5, color: "#15803d" },
-  { col: 0, row: 6, color: "#166534" },
-  { col: 1, row: 5, color: "#16a34a" },
-  { col: 1, row: 6, color: "#15803d" },
-
-  // Step 2
-  { col: 2, row: 4, color: "#22c55e" },
-  { col: 2, row: 5, color: "#16a34a" },
-  { col: 2, row: 6, color: "#15803d" },
-
-  // Step 3
-  { col: 3, row: 3, color: "#22c55e" },
-  { col: 3, row: 4, color: "#16a34a" },
-  { col: 3, row: 5, color: "#15803d" },
-  { col: 3, row: 6, color: "#166534" },
-
-  // Step 4
-  { col: 4, row: 2, color: "#4ade80" },
-  { col: 4, row: 3, color: "#22c55e" },
-  { col: 4, row: 4, color: "#16a34a" },
-  { col: 4, row: 5, color: "#15803d" },
-
-  // Step 5 (top-right accent)
-  { col: 5, row: 1, color: "#4ade80" },
-  { col: 5, row: 2, color: "#22c55e" },
-  { col: 5, row: 3, color: "#16a34a" },
-  { col: 6, row: 0, color: "#86efac" },
-  { col: 6, row: 1, color: "#4ade80" },
-];
-
-const SESSION_KEY = "blocklog_splash_played";
-
-export default function SplashOverlay({ onDone }: { onDone?: () => void }) {
-  const [phase, setPhase] = useState<"hold" | "scatter" | "done">(() => {
-    if (typeof window === "undefined") return "done";
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const alreadyPlayed = window.sessionStorage.getItem(SESSION_KEY) === "1";
-    return reduced || alreadyPlayed ? "done" : "hold";
-  });
-
-  const blocks = useMemo<Block[]>(() => {
-    const center = (GRID_SIZE - 1) / 2;
-    return LOGO_BLOCKS.map((b, idx) => {
-      const dx = b.col - center;
-      const dy = b.row - center;
-      // Deterministic scatter angles so it looks intentional, not noisy
-      const angle = Math.atan2(dy, dx) + ((idx % 5) - 2) * 0.14;
-      const distance = 90 + (idx % 4) * 32;
-      return {
-        id: `${b.col}-${b.row}`,
-        col: b.col,
-        row: b.row,
-        color: b.color,
-        tx: Math.round(Math.cos(angle) * distance),
-        ty: Math.round(Math.sin(angle) * distance - 24),
-        rot: ((idx % 2 === 0 ? 1 : -1) * (18 + (idx % 4) * 14)),
-        delay: Math.round((GRID_SIZE - 1 - b.row + b.col) * 16),
-      };
-    });
-  }, []);
+export default function SplashOverlay({
+  onDone,
+}: {
+  onDone: () => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    if (phase === "done") {
-      onDone?.();
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      onDone();
+      return;
+    }
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      onDone();
       return;
     }
 
-    window.sessionStorage.setItem(SESSION_KEY, "1");
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const scatterTimer = window.setTimeout(() => {
-      setPhase("scatter");
-    }, 380);
+    // 4x4 stepped BlockLog emblem rendered directly as particles (no static image before it)
+    const blockSize = Math.min(26, Math.max(16, Math.floor(Math.min(width, height) * 0.055)));
+    const gap = Math.round(blockSize * 0.22);
+    const gridCount = 4;
+    const totalSize = gridCount * blockSize + (gridCount - 1) * gap;
+    const originX = (width - totalSize) / 2;
+    const originY = (height - totalSize) / 2;
 
-    const doneTimer = window.setTimeout(() => {
-      setPhase("done");
-      onDone?.();
-    }, 1050);
+    const palette = [
+      "#22c55e",
+      "#16a34a",
+      "#4ade80",
+      "#15803d",
+      "#86efac",
+    ];
 
-    return () => {
-      window.clearTimeout(scatterTimer);
-      window.clearTimeout(doneTimer);
-    };
+    interface BlockParticle {
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      size: number;
+      color: string;
+      delay: number;
+      alpha: number;
+      rot: number;
+      vRot: number;
+    }
+
+    const particles: BlockParticle[] = [];
+    for (let row = 0; row < gridCount; row++) {
+      for (let col = 0; col < gridCount; col++) {
+        // Stepped diagonal fill matching the BlockLog mark
+        const isLit = row + col >= gridCount - 1;
+        const x = originX + col * (blockSize + gap);
+        const y = originY + row * (blockSize + gap);
+        const angle = (Math.random() - 0.5) * Math.PI * 1.4 - Math.PI / 2;
+        const speed = 110 + Math.random() * 190;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 35,
+          size: blockSize,
+          color: isLit
+            ? palette[(row + col) % palette.length]!
+            : "rgba(255,255,255,0.12)",
+          delay: (row + col) * 45 + Math.random() * 70,
+          alpha: 1,
+          rot: 0,
+          vRot: (Math.random() - 0.5) * 4.5,
+        });
+      }
+    }
+
+    const startTime = performance.now();
+    const totalDuration = 950;
+    let rafId = 0;
+
+    function frame(now: number) {
+      const elapsed = now - startTime;
+      const progress = Math.min(1, elapsed / totalDuration);
+
+      ctx!.clearRect(0, 0, width, height);
+
+      for (const p of particles) {
+        const localT = Math.max(0, (elapsed - p.delay) / 680);
+        const eased = Math.min(1, localT);
+        const curX = p.x + p.vx * eased * eased;
+        const curY = p.y + p.vy * eased * eased + 90 * eased * eased;
+        const curSize = p.size * (1 - eased * 0.55);
+        const curAlpha = Math.max(0, 1 - eased * 1.15);
+
+        if (curAlpha <= 0.01) continue;
+
+        ctx!.save();
+        ctx!.globalAlpha = curAlpha;
+        ctx!.translate(curX + p.size / 2, curY + p.size / 2);
+        ctx!.rotate(p.vRot * eased);
+        ctx!.fillStyle = p.color;
+        ctx!.beginPath();
+        const r = Math.max(2, curSize * 0.2);
+        ctx!.roundRect(-curSize / 2, -curSize / 2, curSize, curSize, r);
+        ctx!.fill();
+        ctx!.restore();
+      }
+
+      if (progress < 1) {
+        rafId = window.requestAnimationFrame(frame);
+      } else {
+        onDone();
+      }
+    }
+
+    rafId = window.requestAnimationFrame(frame);
+    return () => window.cancelAnimationFrame(rafId);
   }, [onDone]);
-
-  if (phase === "done") return null;
 
   return (
     <div
-      className={`splash-overlay${phase === "scatter" ? " is-scattering" : ""}`}
+      className="splash-overlay"
       aria-hidden="true"
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 9999,
+        background: "var(--bg)",
+        pointerEvents: "none",
+      }}
     >
-      <div className="splash-brand">
-        <div className="splash-grid">
-          {blocks.map((block) => (
-            <span
-              key={block.id}
-              className="splash-block"
-              style={
-                {
-                  gridColumn: block.col + 1,
-                  gridRow: block.row + 1,
-                  backgroundColor: block.color,
-                  "--tx": `${block.tx}px`,
-                  "--ty": `${block.ty}px`,
-                  "--rot": `${block.rot}deg`,
-                  "--delay": `${block.delay}ms`,
-                } as React.CSSProperties
-              }
-            />
-          ))}
-        </div>
-        <span className="splash-wordmark">BlockLog</span>
-      </div>
+      <canvas ref={canvasRef} />
     </div>
   );
 }

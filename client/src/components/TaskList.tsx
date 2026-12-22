@@ -16,6 +16,13 @@ interface Task {
   sortOrder?: number;
 }
 
+interface TaskHistoryEntry {
+  id: string;
+  text: string;
+  status: "completed" | "deleted";
+  timestamp: string;
+}
+
 type TasksQueryData = Task[] | { tasks: Task[] };
 
 interface PendingDelete {
@@ -25,11 +32,44 @@ interface PendingDelete {
   action: "complete" | "delete";
 }
 
+const HISTORY_KEY = "blocklog_task_history_v1";
 const SWIPE_CLAMP = 120;
 const SWIPE_THRESHOLD = 64;
 const GESTURE_THRESHOLD = 6;
 const HOLD_DELAY_MS = 220;
 const UNDO_WINDOW_MS = 4000;
+
+function loadHistory(): TaskHistoryEntry[] {
+  try {
+    const raw = window.localStorage.getItem(HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as TaskHistoryEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory(entries: TaskHistoryEntry[]) {
+  try {
+    window.localStorage.setItem(HISTORY_KEY, JSON.stringify(entries.slice(0, 200)));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function formatHistoryTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
+}
 
 function getTaskArray(prev: TasksQueryData | undefined): Task[] {
   if (!prev) return [];
@@ -90,6 +130,8 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
   const [text, setText] = useState("");
   const [completingIds, setCompletingIds] = useState<Set<string>>(new Set());
   const [liftingId, setLiftingId] = useState<string | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [history, setHistory] = useState<TaskHistoryEntry[]>(() => loadHistory());
   const [demoTasks, setDemoTasks] = useState<Task[]>([
     { id: "tk_1", text: "Complete daily workout", sortOrder: 0 },
     { id: "tk_2", text: "Read 20 pages", sortOrder: 1 },
@@ -105,6 +147,20 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
   const allTasks: Task[] = demoMode ? demoTasks : getTaskArray(data);
   const tasks = allTasks.filter((t) => !t.completed);
   const remainingCount = tasks.filter((t) => !completingIds.has(t.id)).length;
+
+  function appendHistory(task: Task, status: "completed" | "deleted") {
+    const entry: TaskHistoryEntry = {
+      id: `${task.id}-${Date.now()}`,
+      text: task.text,
+      status,
+      timestamp: new Date().toISOString(),
+    };
+    setHistory((prev) => {
+      const next = [entry, ...prev].slice(0, 200);
+      saveHistory(next);
+      return next;
+    });
+  }
 
   const addMutation = useMutation({
     mutationFn: (taskText: string) =>
@@ -187,12 +243,12 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
     },
   });
 
-  // Flush any pending Undo deletes if the user closes/refreshes the tab
   useEffect(() => {
     const flushPending = () => {
       const pending = pendingDeletesRef.current;
       Object.values(pending).forEach((entry) => {
         window.clearTimeout(entry.timerId);
+        appendHistory(entry.task, entry.action === "complete" ? "completed" : "deleted");
         if (!demoMode && !entry.task.id.startsWith("temp-")) {
           deleteMutation.mutate(entry.task.id);
         }
@@ -269,6 +325,7 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
 
     const timerId = window.setTimeout(() => {
       delete pendingDeletesRef.current[id];
+      appendHistory(task, action === "complete" ? "completed" : "deleted");
       if (!demoMode && !id.startsWith("temp-")) {
         deleteMutation.mutate(id);
       }
@@ -506,7 +563,7 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
   }
 
   return (
-    <section className="card" aria-labelledby="tasks-heading">
+    <section className="card task-card" aria-labelledby="tasks-heading">
       <h2 id="tasks-heading" className="sr-only">Tasks</h2>
 
       <div className="tasks-header">
@@ -514,7 +571,17 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
           <span className="section-title" aria-hidden="true">Tasks</span>
           <span className="section-subtitle">{demoMode ? "Demo" : "Synced"}</span>
         </div>
-        <Odometer count={remainingCount} />
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <button
+            className="btn"
+            type="button"
+            style={{ padding: "5px 10px", fontSize: 12 }}
+            onClick={() => setShowHistory(true)}
+          >
+            History
+          </button>
+          <Odometer count={remainingCount} />
+        </div>
       </div>
 
       <form className="task-form" onSubmit={handleAdd} autoComplete="off">
@@ -578,6 +645,71 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
 
       {tasks.length === 0 && (
         <div className="task-empty">All clear. Add a task above.</div>
+      )}
+
+      {showHistory && (
+        <div
+          className="modal-backdrop is-open"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Task History"
+          onClick={() => setShowHistory(false)}
+        >
+          <div className="modal task-history-modal" onClick={(e) => e.stopPropagation()}>
+            <h2 className="modal-title">Task History</h2>
+            <p className="modal-desc">
+              Previously completed and deleted tasks stored on this device.
+            </p>
+
+            {history.length === 0 ? (
+              <div className="task-empty" style={{ margin: "12px 0" }}>
+                No completed or deleted tasks yet.
+              </div>
+            ) : (
+              <ul className="task-history-list">
+                {history.map((item) => (
+                  <li key={item.id} className="task-history-item">
+                    <span className="task-history-text">{item.text}</span>
+                    <span className="task-history-meta">
+                      <span
+                        className={`history-badge ${
+                          item.status === "completed" ? "is-completed" : "is-deleted"
+                        }`}
+                      >
+                        {item.status === "completed" ? "Completed" : "Deleted"}
+                      </span>
+                      <span className="task-history-time tabular">
+                        {formatHistoryTime(item.timestamp)}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="modal-actions">
+              {history.length > 0 && (
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => {
+                    setHistory([]);
+                    saveHistory([]);
+                  }}
+                >
+                  Clear History
+                </button>
+              )}
+              <button
+                className="btn btn-primary"
+                type="button"
+                onClick={() => setShowHistory(false)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </section>
   );

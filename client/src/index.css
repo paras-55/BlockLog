@@ -1913,3 +1913,119 @@ tr.is-archived .habit-name {
   color: var(--text-secondary, var(--text));
   line-height: 1.45;
 }
+/* ===== Full-page natural scrolling & spacious cards ===== */
+html,
+body,
+#root {
+  height: auto !important;
+  min-height: 100%;
+  overflow-y: auto !important;
+  overflow-x: hidden;
+}
+
+.trends-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)) !important;
+  gap: 18px !important;
+  align-items: start;
+}
+
+.trends-grid .card {
+  min-height: 360px;
+}
+
+.chart-canvas {
+  min-height: 220px !important;
+}
+
+.task-card {
+  min-height: 260px;
+}
+
+/* ===== Hold-to-lift Habit Row Reordering ===== */
+.habit-name-draggable {
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+tbody.is-reordering-habits tr {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+tr.is-habit-lifted {
+  position: relative;
+  z-index: 20;
+  background: var(--surface, #161a1d);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--accent);
+  transition: none !important;
+}
+
+/* ===== Task History Modal ===== */
+.task-history-modal {
+  max-width: 500px;
+  width: 94vw;
+}
+
+.task-history-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  max-height: 340px;
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+}
+
+.task-history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.task-history-text {
+  font-size: 13px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-history-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.history-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.history-badge.is-completed {
+  color: var(--accent);
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.4);
+}
+
+.history-badge.is-deleted {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.task-history-time {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}

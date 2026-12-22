@@ -115,7 +115,7 @@ export default function LoginBackground() {
           const isActiveBlock = rand > 0.68;
           const alpha = (0.04 + wave * (isActiveBlock ? 0.24 : 0.06)) * (0.3 + vignette * 0.7);
 
-          drawRoundedRect(x, y, CELL_SIZE, CELL_SIZE, 8);
+          drawRoundedRect(ctx!, x, y, CELL_SIZE, CELL_SIZE, 8);
 
           if (isActiveBlock) {
             ctx!.fillStyle = `rgba(34, 197, 94, ${alpha.toFixed(3)})`;

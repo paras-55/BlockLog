@@ -193,9 +193,9 @@ function createDefaultHabitsDeps(
 ): HabitsRouterDeps {
   return {
     requireAuth,
-    async listHabitsWithLogs(userId, from, to) {
+    async listHabitsWithLogs(userId, from, to, includeArchived = false) {
       const habits = await defaultPrisma.habit.findMany({
-        where: { userId, archived: false },
+        where: includeArchived ? { userId } : { userId, archived: false },
         orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
         include: {
           logs: {
@@ -235,6 +235,31 @@ function createDefaultHabitsDeps(
           name: data.name,
           sortOrder,
         },
+      });
+    },
+    async reorderHabits(userId, orderedIds) {
+      return defaultPrisma.$transaction(async (tx) => {
+        const owned = await tx.habit.findMany({
+          where: { userId, id: { in: orderedIds } },
+          select: { id: true },
+        });
+        if (owned.length !== orderedIds.length) {
+          return null;
+        }
+
+        await Promise.all(
+          orderedIds.map((id, index) =>
+            tx.habit.update({
+              where: { id },
+              data: { sortOrder: index },
+            })
+          )
+        );
+
+        return tx.habit.findMany({
+          where: { userId, archived: false },
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        });
       });
     },
     async updateHabit(userId, habitId, data) {

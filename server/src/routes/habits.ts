@@ -38,12 +38,17 @@ export interface HabitsRouterDeps {
   listHabitsWithLogs: (
     userId: string,
     from: Date,
-    to: Date
+    to: Date,
+    includeArchived?: boolean
   ) => Promise<HabitWithLogsRecord[]>;
   createHabit: (
     userId: string,
     data: { name: string; sortOrder?: number }
   ) => Promise<HabitRecord>;
+  reorderHabits: (
+    userId: string,
+    orderedIds: string[]
+  ) => Promise<HabitRecord[] | null>;
   updateHabit: (
     userId: string,
     habitId: string,
@@ -81,6 +86,7 @@ export function createHabitsRouter(deps: HabitsRouterDeps): Router {
     const defaultBounds = getMonthBoundsInTimeZone(user.timezone);
     const fromKey = query.from ?? defaultBounds.from;
     const toKey = query.to ?? defaultBounds.to;
+    const includeArchived = req.query.includeArchived === "true";
 
     if (fromKey > toKey) {
       throw new HttpError(400, "from date must be on or before to date");
@@ -89,7 +95,8 @@ export function createHabitsRouter(deps: HabitsRouterDeps): Router {
     const habits = await deps.listHabitsWithLogs(
       user.id,
       parseIsoDateKey(fromKey),
-      parseIsoDateKey(toKey)
+      parseIsoDateKey(toKey),
+      includeArchived
     );
 
     res.status(200).json({
@@ -114,6 +121,26 @@ export function createHabitsRouter(deps: HabitsRouterDeps): Router {
 
     const habit = await deps.createHabit(user.id, payload);
     res.status(201).json({ habit: serializeHabit(habit) });
+  });
+
+  router.patch("/reorder", async (req, res) => {
+    const user = req.user;
+    if (!user) throw new HttpError(401, "Authentication required");
+
+    const rawIds = (req.body as { orderedIds?: unknown })?.orderedIds;
+    if (
+      !Array.isArray(rawIds) ||
+      rawIds.length === 0 ||
+      rawIds.some((id) => typeof id !== "string" || !id.trim())
+    ) {
+      throw new HttpError(400, "orderedIds must be a non-empty array of habit IDs");
+    }
+
+    const orderedIds = Array.from(new Set(rawIds.map((id) => id.trim())));
+    const reordered = await deps.reorderHabits(user.id, orderedIds);
+    if (!reordered) throw new HttpError(404, "One or more habits were not found");
+
+    res.status(200).json({ habits: reordered.map(serializeHabit) });
   });
 
   router.patch("/:id", async (req, res) => {

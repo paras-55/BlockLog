@@ -463,6 +463,9 @@ export default function TrendChart({ demoMode }: { demoMode: boolean }) {
       });
       return { previous };
     },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["habits"] });
+    },
     onError: (_err, _vars, context) => {
       if (context?.previous) qc.setQueryData(["metrics"], context.previous);
       showError("Couldn't log steps — reverted");

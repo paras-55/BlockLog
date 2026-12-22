@@ -63,6 +63,46 @@ function mapSafeUser(user: {
   };
 }
 
+async function syncStepHabitsForDate(
+  userId: string,
+  date: Date,
+  steps: number
+): Promise<void> {
+  const user = await defaultPrisma.user.findUnique({
+    where: { id: userId },
+    select: { stepsGoal: true },
+  });
+  if (!user?.stepsGoal || steps < user.stepsGoal) return;
+
+  const stepHabits = await defaultPrisma.habit.findMany({
+    where: {
+      userId,
+      archived: false,
+      name: { contains: "step", mode: "insensitive" },
+    },
+    select: { id: true },
+  });
+
+  if (stepHabits.length === 0) return;
+
+  await Promise.all(
+    stepHabits.map((habit) =>
+      defaultPrisma.habitLog.upsert({
+        where: { habitId_date: { habitId: habit.id, date } },
+        create: {
+          userId,
+          habitId: habit.id,
+          date,
+          completed: true,
+        },
+        update: {
+          completed: true,
+        },
+      })
+    )
+  );
+}
+
 function createDefaultIngestDeps(): IngestRouterDeps {
   return {
     async findUserByApiKeyHash(apiKeyHash) {
@@ -82,7 +122,7 @@ function createDefaultIngestDeps(): IngestRouterDeps {
       };
     },
     async upsertStepLog({ userId, date, steps, source }) {
-      return defaultPrisma.stepLog.upsert({
+      const saved = await defaultPrisma.stepLog.upsert({
         where: {
           userId_date: { userId, date },
         },
@@ -104,6 +144,8 @@ function createDefaultIngestDeps(): IngestRouterDeps {
           updatedAt: true,
         },
       });
+      await syncStepHabitsForDate(userId, date, steps);
+      return saved;
     },
   };
 }
@@ -454,12 +496,14 @@ function createDefaultMetricsDeps(
       return result.count > 0;
     },
     async upsertSteps(userId, date, steps, source) {
-      return defaultPrisma.stepLog.upsert({
+      const saved = await defaultPrisma.stepLog.upsert({
         where: { userId_date: { userId, date } },
         create: { userId, date, steps, source },
         update: { steps, source },
         select: { id: true, date: true, steps: true, source: true, updatedAt: true },
       });
+      await syncStepHabitsForDate(userId, date, steps);
+      return saved;
     },
     async updateGoals(userId, data) {
       const prismaData: Prisma.UserUpdateInput = {};

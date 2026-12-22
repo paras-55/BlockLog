@@ -1,4 +1,10 @@
-import { useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../api/client";
 
@@ -11,14 +17,41 @@ interface Task {
 
 type TasksQueryData = Task[] | { tasks: Task[] };
 
+interface PendingDelete {
+  task: Task;
+  index: number;
+  timerId: number;
+  action: "complete" | "delete";
+}
+
+interface ToastState {
+  message: string;
+  kind: "undo" | "error";
+  taskId?: string;
+}
+
 const SWIPE_CLAMP = 120;
 const SWIPE_THRESHOLD = 64;
 const GESTURE_THRESHOLD = 6;
+const HOLD_DELAY_MS = 220;
+const UNDO_WINDOW_MS = 4000;
+
+function getTaskArray(prev: TasksQueryData | undefined): Task[] {
+  if (!prev) return [];
+  return Array.isArray(prev) ? prev : prev.tasks;
+}
+
+function setTaskArray(prev: TasksQueryData | undefined, next: Task[]): TasksQueryData {
+  if (!prev || Array.isArray(prev)) return next;
+  return { ...prev, tasks: next };
+}
 
 function filterOutTask(prev: TasksQueryData | undefined, id: string): TasksQueryData | undefined {
   if (!prev) return prev;
-  if (Array.isArray(prev)) return prev.filter((t) => t.id !== id);
-  return { ...prev, tasks: prev.tasks.filter((t) => t.id !== id) };
+  return setTaskArray(
+    prev,
+    getTaskArray(prev).filter((t) => t.id !== id)
+  );
 }
 
 function Odometer({ count }: { count: number }) {
@@ -56,8 +89,13 @@ function Odometer({ count }: { count: number }) {
 export default function TaskList({ demoMode }: { demoMode: boolean }) {
   const qc = useQueryClient();
   const listRef = useRef<HTMLUListElement>(null);
+  const pendingDeletesRef = useRef>(new Map());
+  const errorTimerRef = useRef<number | null>(null);
+
   const [text, setText] = useState("");
   const [completingIds, setCompletingIds] = useState<Set<string>>(new Set());
+  const [liftingId, setLiftingId] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const [demoTasks, setDemoTasks] = useState<Task[]>([
     { id: "tk_1", text: "Complete daily workout", sortOrder: 0 },
     { id: "tk_2", text: "Read 20 pages", sortOrder: 1 },
@@ -70,52 +108,111 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
     enabled: !demoMode,
   });
 
-  const allTasks: Task[] = demoMode
-    ? demoTasks
-    : Array.isArray(data)
-    ? data
-    : data?.tasks ?? [];
+  const allTasks: Task[] = demoMode ? demoTasks : getTaskArray(data);
 
   const tasks = allTasks.filter((t) => !t.completed);
   const remainingCount = tasks.filter((t) => !completingIds.has(t.id)).length;
 
+  function showError(message = "Couldn't sync — reverted") {
+    if (errorTimerRef.current) window.clearTimeout(errorTimerRef.current);
+    setToast({ message, kind: "error" });
+    errorTimerRef.current = window.setTimeout(() => {
+      setToast((curr) => (curr?.kind === "error" ? null : curr));
+    }, 3200);
+  }
+
   const addMutation = useMutation({
     mutationFn: (taskText: string) =>
       apiFetch<Task>("/api/tasks", { method: "POST", body: JSON.stringify({ text: taskText }) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks"] }),
+    onMutate: async (taskText) => {
+      await qc.cancelQueries({ queryKey: ["tasks"] });
+      const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const tempTask: Task = {
+        id: tempId,
+        text: taskText,
+        completed: false,
+        sortOrder: getTaskArray(qc.getQueryData<TasksQueryData>(["tasks"])).length,
+      };
+      qc.setQueryData<TasksQueryData>(["tasks"], (prev) =>
+        setTaskArray(prev, [...getTaskArray(prev), tempTask])
+      );
+      return { tempId };
+    },
+    onSuccess: (created, _vars, context) => {
+      if (!context?.tempId) return;
+      qc.setQueryData<TasksQueryData>(["tasks"], (prev) =>
+        setTaskArray(
+          prev,
+          getTaskArray(prev).map((t) => (t.id === context.tempId ? created : t))
+        )
+      );
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.tempId) {
+        qc.setQueryData<TasksQueryData>(["tasks"], (prev) => filterOutTask(prev, context.tempId));
+      }
+      showError("Couldn't add task — reverted");
+    },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiFetch<void>(`/api/tasks/${id}`, { method: "DELETE" }),
-    onMutate: async (id) => {
-      await qc.cancelQueries({ queryKey: ["tasks"] });
-      const previous = qc.getQueryData<TasksQueryData>(["tasks"]);
-      qc.setQueryData<TasksQueryData>(["tasks"], (prev) => filterOutTask(prev, id));
-      return { previous };
-    },
-    onError: (_err, _id, context) => {
-      if (context?.previous) {
-        qc.setQueryData(["tasks"], context.previous);
-      }
-    },
-    onSettled: (_data, _err, id) => {
-      setCompletingIds((prev) => {
-        if (!prev.has(id)) return prev;
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
+    onError: () => {
+      qc.invalidateQueries({ queryKey: ["tasks"] });
+      showError("Couldn't delete task — refreshed");
     },
   });
 
   const reorderMutation = useMutation({
+    scope: { id: "task-reorder" },
     mutationFn: (orderedIds: string[]) =>
       apiFetch<unknown>("/api/tasks/reorder", {
         method: "PATCH",
         body: JSON.stringify({ orderedIds }),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks"] }),
+    onMutate: async (orderedIds) => {
+      await qc.cancelQueries({ queryKey: ["tasks"] });
+      const previous = qc.getQueryData<TasksQueryData>(["tasks"]);
+      qc.setQueryData<TasksQueryData>(["tasks"], (prev) => {
+        const current = getTaskArray(prev);
+        const map = new Map(current.map((t) => [t.id, t]));
+        const reordered = orderedIds
+          .map((id, idx) => {
+            const item = map.get(id);
+            return item ? { ...item, sortOrder: idx } : null;
+          })
+          .filter((t): t is Task => Boolean(t));
+        const missing = current.filter((t) => !orderedIds.includes(t.id));
+        return setTaskArray(prev, [...reordered, ...missing]);
+      });
+      return { previous };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) {
+        qc.setQueryData(["tasks"], context.previous);
+      }
+      showError("Couldn't save order — reverted");
+    },
   });
+
+  // Flush any pending Undo deletes if the user closes/refreshes the tab
+  useEffect(() => {
+    const flushPending = () => {
+      pendingDeletesRef.current.forEach((entry) => {
+        window.clearTimeout(entry.timerId);
+        if (!demoMode && !entry.task.id.startsWith("temp-")) {
+          deleteMutation.mutate(entry.task.id);
+        }
+      });
+      pendingDeletesRef.current.clear();
+    };
+    window.addEventListener("pagehide", flushPending);
+    return () => {
+      window.removeEventListener("pagehide", flushPending);
+      if (errorTimerRef.current) window.clearTimeout(errorTimerRef.current);
+      flushPending();
+    };
+  }, [demoMode]);
 
   function handleAdd(e: FormEvent) {
     e.preventDefault();
@@ -129,26 +226,78 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
     setText("");
   }
 
-  function removeTask(id: string) {
+  function commitRemoveWithUndo(id: string, action: "complete" | "delete") {
+    const currentList = demoMode
+      ? demoTasks
+      : getTaskArray(qc.getQueryData<TasksQueryData>(["tasks"]));
+    const index = currentList.findIndex((t) => t.id === id);
+    const task = index >= 0 ? currentList[index] : undefined;
+
     if (demoMode) {
       setDemoTasks((p) => p.filter((t) => t.id !== id));
-      setCompletingIds((prev) => {
-        if (!prev.has(id)) return prev;
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
-      return;
+    } else {
+      qc.setQueryData<TasksQueryData>(["tasks"], (prev) => filterOutTask(prev, id));
     }
 
-    qc.setQueryData<TasksQueryData>(["tasks"], (prev) => filterOutTask(prev, id));
-    deleteMutation.mutate(id);
+    setCompletingIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+
+    if (!task) return;
+
+    const existing = pendingDeletesRef.current.get(id);
+    if (existing) window.clearTimeout(existing.timerId);
+
+    const timerId = window.setTimeout(() => {
+      pendingDeletesRef.current.delete(id);
+      setToast((curr) => (curr?.kind === "undo" && curr.taskId === id ? null : curr));
+      if (!demoMode && !id.startsWith("temp-")) {
+        deleteMutation.mutate(id);
+      }
+    }, UNDO_WINDOW_MS);
+
+    pendingDeletesRef.current.set(id, { task, index, timerId, action });
+    setToast({
+      message: action === "complete" ? "Task completed" : "Task deleted",
+      kind: "undo",
+      taskId: id,
+    });
+  }
+
+  function handleUndo() {
+    if (!toast?.taskId) return;
+    const entry = pendingDeletesRef.current.get(toast.taskId);
+    if (!entry) return;
+
+    window.clearTimeout(entry.timerId);
+    pendingDeletesRef.current.delete(toast.taskId);
+
+    const restoreInto = (list: Task[]) => {
+      if (list.some((t) => t.id === entry.task.id)) return list;
+      const copy = [...list];
+      const insertAt = Math.max(0, Math.min(entry.index, copy.length));
+      copy.splice(insertAt, 0, entry.task);
+      return copy;
+    };
+
+    if (demoMode) {
+      setDemoTasks((p) => restoreInto(p));
+    } else {
+      qc.setQueryData<TasksQueryData>(["tasks"], (prev) =>
+        setTaskArray(prev, restoreInto(getTaskArray(prev)))
+      );
+    }
+
+    setToast(null);
   }
 
   function completeTask(id: string) {
     if (completingIds.has(id)) return;
     setCompletingIds((prev) => new Set(prev).add(id));
-    window.setTimeout(() => removeTask(id), 650);
+    window.setTimeout(() => commitRemoveWithUndo(id, "complete"), 550);
   }
 
   function handlePointerDown(e: ReactPointerEvent<HTMLLIElement>, task: Task) {
@@ -166,31 +315,123 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
     const pointerId = e.pointerId;
     const startX = e.clientX;
     const startY = e.clientY;
-    const startNaturalTop = li.offsetTop;
-    const startScrollTop = list.scrollTop;
-    let gesture: "swipe" | "drag" | null = null;
+    let lastClientY = e.clientY;
+    let mode: "pending" | "swipe" | "lift" = "pending";
     let currentDx = 0;
 
-    surface.classList.remove("is-snapback");
-    li.classList.remove("is-settling");
-    try {
-      li.setPointerCapture(pointerId);
-    } catch {
-      // ignore
+    // Sibling FLIP tracking for smooth card-lift reordering
+    const initialNodes = Array.from(list.children) as HTMLLIElement[];
+    const itemOrder = initialNodes.map((el) => el.getAttribute("data-id") || "");
+    const initialCenters = new Map<string, number>();
+    const draggedIndex = initialNodes.indexOf(li);
+    let currentTargetIndex = draggedIndex;
+    const draggedHeight = li.getBoundingClientRect().height;
+    let itemGap = 8;
+
+    if (initialNodes.length > 1) {
+      const firstRect = initialNodes[0].getBoundingClientRect();
+      const secondRect = initialNodes[1].getBoundingClientRect();
+      itemGap = Math.max(0, secondRect.top - firstRect.bottom);
     }
+
+    const startRectTop = li.getBoundingClientRect().top;
+
+    function activateLift() {
+      if (mode !== "pending") return;
+      mode = "lift";
+      setLiftingId(task.id);
+
+      // Subtle tactile feedback on mobile
+      if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+        try {
+          navigator.vibrate(18);
+        } catch {
+          // ignore
+        }
+      }
+
+      initialNodes.forEach((node) => {
+        const id = node.getAttribute("data-id") || "";
+        const r = node.getBoundingClientRect();
+        initialCenters.set(id, r.top + r.height / 2);
+      });
+
+      list!.classList.add("is-reordering");
+      li.classList.add("is-lifted");
+      try {
+        list!.setPointerCapture(pointerId);
+      } catch {
+        // ignore
+      }
+      updateLiftPosition(lastClientY);
+    }
+
+    function updateLiftPosition(clientY: number) {
+      const dy = clientY - startY;
+      li.style.transform = `translate3d(0, ${dy}px, 0) scale(1.03)`;
+
+      const draggedCenter = startRectTop + draggedHeight / 2 + dy;
+      const shiftAmount = draggedHeight + itemGap;
+
+      let nextTarget = draggedIndex;
+      for (let i = 0; i < initialNodes.length; i++) {
+        if (i === draggedIndex) continue;
+        const id = itemOrder[i];
+        const center = initialCenters.get(id) ?? 0;
+        if (i < draggedIndex && draggedCenter < center) {
+          nextTarget = Math.min(nextTarget, i);
+        } else if (i > draggedIndex && draggedCenter > center) {
+          nextTarget = Math.max(nextTarget, i);
+        }
+      }
+
+      currentTargetIndex = nextTarget;
+
+      initialNodes.forEach((node, i) => {
+        if (i === draggedIndex) return;
+        let shift = 0;
+        if (draggedIndex < currentTargetIndex && i > draggedIndex && i <= currentTargetIndex) {
+          shift = -shiftAmount;
+        } else if (
+          draggedIndex > currentTargetIndex &&
+          i >= currentTargetIndex &&
+          i < draggedIndex
+        ) {
+          shift = shiftAmount;
+        }
+        node.style.transform = shift ? `translate3d(0, ${shift}px, 0)` : "";
+      });
+    }
+
+    const holdTimer = window.setTimeout(activateLift, HOLD_DELAY_MS);
+    surface.classList.remove("is-snapback");
 
     function onMove(ev: PointerEvent) {
       if (ev.pointerId !== pointerId) return;
+      lastClientY = ev.clientY;
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
 
-      if (!gesture) {
-        if (Math.abs(dx) < GESTURE_THRESHOLD && Math.abs(dy) < GESTURE_THRESHOLD) return;
-        gesture = Math.abs(dx) > Math.abs(dy) ? "swipe" : "drag";
-        if (gesture === "drag") li.classList.add("is-dragging");
+      if (mode === "pending") {
+        // If user moves before hold completes: horizontal = swipe, vertical = let page scroll
+        if (Math.abs(dx) > GESTURE_THRESHOLD && Math.abs(dx) > Math.abs(dy)) {
+          window.clearTimeout(holdTimer);
+          mode = "swipe";
+          try {
+            list!.setPointerCapture(pointerId);
+          } catch {
+            // ignore
+          }
+        } else if (Math.abs(dy) > GESTURE_THRESHOLD) {
+          window.clearTimeout(holdTimer);
+          cleanup();
+          return;
+        } else {
+          return;
+        }
       }
 
-      if (gesture === "swipe") {
+      if (mode === "swipe") {
         const clamped = Math.max(-SWIPE_CLAMP, Math.min(SWIPE_CLAMP, dx));
         currentDx = clamped;
         surface!.style.transform = `translateX(${clamped}px)`;
@@ -206,68 +447,55 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
           completeBg!.style.opacity = "0";
           completeBg!.classList.remove("is-ready");
         }
-      } else if (gesture === "drag" && list) {
-        const scrollDelta = list.scrollTop - startScrollTop;
-        const translateY = ev.clientY - startY + scrollDelta - (li.offsetTop - startNaturalTop);
-        li.style.transform = `translateY(${translateY}px) scale(1.02)`;
+      } else if (mode === "lift") {
+        ev.preventDefault();
+        updateLiftPosition(ev.clientY);
+      }
+    }
 
-        const siblings = Array.from(list.children) as HTMLLIElement[];
-        const myIndex = siblings.indexOf(li);
-        for (let i = 0; i < siblings.length; i++) {
-          const sib = siblings[i];
-          if (!sib || sib === li) continue;
-          const rect = sib.getBoundingClientRect();
-          const mid = rect.top + rect.height / 2;
-          if (i < myIndex && ev.clientY < mid) {
-            list.insertBefore(li, sib);
-            const reanchor = ev.clientY - startY + (list.scrollTop - startScrollTop) - (li.offsetTop - startNaturalTop);
-            li.style.transform = `translateY(${reanchor}px) scale(1.02)`;
-            break;
-          }
-          if (i > myIndex && ev.clientY > mid) {
-            list.insertBefore(li, sib.nextSibling);
-            const reanchor = ev.clientY - startY + (list.scrollTop - startScrollTop) - (li.offsetTop - startNaturalTop);
-            li.style.transform = `translateY(${reanchor}px) scale(1.02)`;
-            break;
-          }
-        }
+    function cleanup() {
+      window.clearTimeout(holdTimer);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
+      try {
+        if (list!.hasPointerCapture(pointerId)) list!.releasePointerCapture(pointerId);
+      } catch {
+        // ignore
       }
     }
 
     function onEnd(ev: PointerEvent) {
       if (ev.pointerId !== pointerId) return;
-      li.removeEventListener("pointermove", onMove);
-      li.removeEventListener("pointerup", onEnd);
-      li.removeEventListener("pointercancel", onEnd);
+      cleanup();
 
-      try {
-        if (li.hasPointerCapture(pointerId)) li.releasePointerCapture(pointerId);
-      } catch {
-        // ignore
-      }
-
-      if (gesture === "drag" && list) {
-        li.classList.remove("is-dragging");
-        li.classList.add("is-settling");
-        li.style.transform = "translateY(0)";
-        window.setTimeout(() => {
-          li.classList.remove("is-settling");
-          li.style.transform = "";
-        }, 280);
-
-        const orderedIds = Array.from(list.children)
-          .map((el) => el.getAttribute("data-id"))
-          .filter((id): id is string => Boolean(id));
-
-        if (demoMode) {
-          setDemoTasks((prev) => {
-            const map = new Map(prev.map((t) => [t.id, t]));
-            return orderedIds.map((id) => map.get(id)).filter((t): t is Task => Boolean(t));
-          });
-        } else {
-          reorderMutation.mutate(orderedIds);
+      if (mode === "lift") {
+        const moved = currentTargetIndex !== draggedIndex;
+        const nextOrder = [...itemOrder];
+        if (moved) {
+          const [removed] = nextOrder.splice(draggedIndex, 1);
+          nextOrder.splice(currentTargetIndex, 0, removed);
         }
-      } else if (gesture === "swipe") {
+
+        // Clear inline transforms cleanly before React commits the new order
+        list!.classList.remove("is-reordering");
+        li.classList.remove("is-lifted");
+        initialNodes.forEach((node) => {
+          node.style.transform = "";
+        });
+        setLiftingId(null);
+
+        if (moved) {
+          if (demoMode) {
+            setDemoTasks((prev) => {
+              const map = new Map(prev.map((t) => [t.id, t]));
+              return nextOrder.map((id) => map.get(id)).filter((t): t is Task => Boolean(t));
+            });
+          } else {
+            reorderMutation.mutate(nextOrder);
+          }
+        }
+      } else if (mode === "swipe") {
         completeBg!.style.opacity = "0";
         deleteBg!.style.opacity = "0";
         completeBg!.classList.remove("is-ready");
@@ -277,14 +505,14 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
         if (currentDx >= SWIPE_THRESHOLD) {
           completeTask(task.id);
         } else if (currentDx <= -SWIPE_THRESHOLD) {
-          removeTask(task.id);
+          commitRemoveWithUndo(task.id, "delete");
         }
       }
     }
 
-    li.addEventListener("pointermove", onMove);
-    li.addEventListener("pointerup", onEnd);
-    li.addEventListener("pointercancel", onEnd);
+    window.addEventListener("pointermove", onMove, { passive: false });
+    window.addEventListener("pointerup", onEnd);
+    window.addEventListener("pointercancel", onEnd);
   }
 
   return (
@@ -316,12 +544,17 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
       <ul ref={listRef} className="task-list" aria-label="Task list">
         {tasks.map((task) => {
           const isDone = completingIds.has(task.id);
+          const isLifted = liftingId === task.id;
           return (
             <li
               key={task.id}
               data-id={task.id}
-              className={`task${isDone ? " is-done" : ""}`}
+              className={`task${isDone ? " is-done" : ""}${isLifted ? " is-lifted" : ""}`}
               onPointerDown={(e) => handlePointerDown(e, task)}
+              onContextMenu={(e) => {
+                // Prevent native long-press menu from interrupting card lift on touch
+                if (liftingId === task.id) e.preventDefault();
+              }}
             >
               <div className="task-action-bg task-action-complete" aria-hidden="true">
                 <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
@@ -356,6 +589,21 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
 
       {tasks.length === 0 && (
         <div className="task-empty">All clear. Add a task above.</div>
+      )}
+
+      {toast && (
+        <div
+          className={`task-toast${toast.kind === "error" ? " is-error" : ""}`}
+          role="status"
+          aria-live="polite"
+        >
+          <span>{toast.message}</span>
+          {toast.kind === "undo" && (
+            <button type="button" className="task-toast-undo" onClick={handleUndo}>
+              Undo
+            </button>
+          )}
+        </div>
       )}
     </section>
   );

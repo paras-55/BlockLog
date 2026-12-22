@@ -176,12 +176,11 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
       qc.setQueryData<TasksQueryData>(["tasks"], (prev) => {
         const current = getTaskArray(prev);
         const map = new Map(current.map((t) => [t.id, t]));
-        const reordered = orderedIds
-          .map((id, idx) => {
-            const item = map.get(id);
-            return item ? { ...item, sortOrder: idx } : null;
-          })
-          .filter((t): t is Task => Boolean(t));
+        const reordered: Task[] = [];
+        orderedIds.forEach((id, idx) => {
+          const item = map.get(id);
+          if (item) reordered.push({ ...item, sortOrder: idx });
+        });
         const missing = current.filter((t) => !orderedIds.includes(t.id));
         return setTaskArray(prev, [...reordered, ...missing]);
       });
@@ -328,9 +327,11 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
     const draggedHeight = li.getBoundingClientRect().height;
     let itemGap = 8;
 
-    if (initialNodes.length > 1) {
-      const firstRect = initialNodes[0].getBoundingClientRect();
-      const secondRect = initialNodes[1].getBoundingClientRect();
+    const firstNode = initialNodes[0];
+    const secondNode = initialNodes[1];
+    if (firstNode && secondNode) {
+      const firstRect = firstNode.getBoundingClientRect();
+      const secondRect = secondNode.getBoundingClientRect();
       itemGap = Math.max(0, secondRect.top - firstRect.bottom);
     }
 
@@ -377,6 +378,7 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
       for (let i = 0; i < initialNodes.length; i++) {
         if (i === draggedIndex) continue;
         const id = itemOrder[i];
+        if (!id) continue;
         const center = initialCenters.get(id) ?? 0;
         if (i < draggedIndex && draggedCenter < center) {
           nextTarget = Math.min(nextTarget, i);
@@ -474,7 +476,9 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
         const nextOrder = [...itemOrder];
         if (moved) {
           const [removed] = nextOrder.splice(draggedIndex, 1);
-          nextOrder.splice(currentTargetIndex, 0, removed);
+          if (removed !== undefined) {
+            nextOrder.splice(currentTargetIndex, 0, removed);
+          }
         }
 
         // Clear inline transforms cleanly before React commits the new order

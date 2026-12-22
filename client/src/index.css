@@ -1728,3 +1728,40 @@ button, input {
   border: 1px solid rgba(34, 197, 94, 0.45);
   background: rgba(34, 197, 94, 0.1);
 }
+/* ===== Habit Row Reordering & Archive ===== */
+.habit-reorder {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-right: 4px;
+  flex-shrink: 0;
+}
+
+.habit-move-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 8px;
+  line-height: 1;
+  padding: 1px 2px;
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.habit-move-btn:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--accent-soft, rgba(34, 197, 94, 0.12));
+}
+
+.habit-move-btn:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+tr.is-archived td {
+  opacity: 0.55;
+}
+
+tr.is-archived .habit-name {
+  text-decoration: line-through;
+}

@@ -46,6 +46,11 @@ function setDateInList(list: string[] | undefined, date: string, completed: bool
   return Array.from(set);
 }
 
+function getHabitArray(prev: HabitsQueryData | undefined): Habit[] {
+  if (!prev) return [];
+  return Array.isArray(prev) ? prev : prev.habits ?? [];
+}
+
 function updateCachedHabitLog(
   prev: HabitsQueryData | undefined,
   id: string,
@@ -131,6 +136,39 @@ function removeCachedHabit(
   };
 }
 
+function setCachedHabitArchived(
+  prev: HabitsQueryData | undefined,
+  id: string,
+  archived: boolean
+): HabitsQueryData | undefined {
+  if (!prev) return prev;
+  if (Array.isArray(prev)) {
+    return prev.map((h) => (h.id === id ? { ...h, archived } : h));
+  }
+  return {
+    ...prev,
+    habits: prev.habits.map((h) => (h.id === id ? { ...h, archived } : h)),
+  };
+}
+
+function reorderCachedHabits(
+  prev: HabitsQueryData | undefined,
+  orderedIds: string[]
+): HabitsQueryData | undefined {
+  if (!prev) return prev;
+  const current = getHabitArray(prev);
+  const map = new Map(current.map((h) => [h.id, h]));
+  const reordered: Habit[] = [];
+  orderedIds.forEach((id, idx) => {
+    const item = map.get(id);
+    if (item) reordered.push({ ...item, sortOrder: idx });
+  });
+  const missing = current.filter((h) => !orderedIds.includes(h.id));
+  const next = [...reordered, ...missing];
+  if (Array.isArray(prev)) return next;
+  return { ...prev, habits: next };
+}
+
 export default function HabitMatrix({
   demoMode,
   onStatsChange,
@@ -139,7 +177,7 @@ export default function HabitMatrix({
   onStatsChange: (stats: HabitStats) => void;
 }) {
   const qc = useQueryClient();
-  const { showError } = useToast();
+  const { showToast, showError } = useToast();
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const now = useMemo(() => new Date(), []);
@@ -150,45 +188,55 @@ export default function HabitMatrix({
   const [name, setName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
 
   const [demoHabits, setDemoHabits] = useState<Habit[]>([
-    { id: "h_workout", name: "Workout", logs: ["2026-12-16", "2026-12-17", "2026-12-18", todayKey] },
-    { id: "h_steps", name: "15k Steps", logs: ["2026-12-16", "2026-12-17", "2026-12-18"] },
-    { id: "h_diet", name: "Diet", logs: ["2026-12-16", "2026-12-17", "2026-12-18", todayKey] },
-    { id: "h_reading", name: "Reading", logs: ["2026-12-19", todayKey] },
+    { id: "h_workout", name: "Workout", sortOrder: 0, archived: false, logs: ["2026-12-16", "2026-12-17", "2026-12-18", todayKey] },
+    { id: "h_steps", name: "15k Steps", sortOrder: 1, archived: false, logs: ["2026-12-16", "2026-12-17", "2026-12-18"] },
+    { id: "h_diet", name: "Diet", sortOrder: 2, archived: false, logs: ["2026-12-16", "2026-12-17", "2026-12-18", todayKey] },
+    { id: "h_reading", name: "Reading", sortOrder: 3, archived: false, logs: ["2026-12-19", todayKey] },
   ]);
 
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   const from = `${viewYear}-${pad2(viewMonth + 1)}-01`;
   const to = `${viewYear}-${pad2(viewMonth + 1)}-${pad2(daysInMonth)}`;
-  const queryKey = ["habits", from, to] as const;
+  const queryKey = ["habits", from, to, showArchived] as const;
 
   const { data } = useQuery<HabitsQueryData>({
     queryKey,
-    queryFn: () => apiFetch<HabitsQueryData>(`/api/habits?from=${from}&to=${to}`),
+    queryFn: () =>
+      apiFetch<HabitsQueryData>(
+        `/api/habits?from=${from}&to=${to}${showArchived ? "&includeArchived=true" : ""}`
+      ),
     enabled: !demoMode,
   });
 
-  const habits: Habit[] = demoMode
-    ? demoHabits
-    : Array.isArray(data)
-    ? data
-    : data?.habits ?? [];
+  const allHabits: Habit[] = demoMode ? demoHabits : getHabitArray(data);
+  const activeHabits = useMemo(
+    () => allHabits.filter((h) => !h.archived),
+    [allHabits]
+  );
+  const archivedCount = useMemo(
+    () => allHabits.filter((h) => h.archived).length,
+    [allHabits]
+  );
+  const visibleHabits = showArchived ? allHabits : activeHabits;
 
   const logsMap = useMemo<Record<string, string[]>>(() => {
     const map: Record<string, string[]> = {};
     if (!demoMode && data && !Array.isArray(data) && data.logs) {
       return data.logs;
     }
-    for (const h of habits) {
+    for (const h of allHabits) {
       map[h.id] = h.logs ?? [];
     }
     return map;
-  }, [demoMode, data, habits]);
+  }, [demoMode, data, allHabits]);
 
+  // Stats always reflect active (non-archived) habits
   useEffect(() => {
-    const total = habits.length;
-    const todayDone = habits.filter((h) => (logsMap[h.id] ?? []).includes(todayKey)).length;
+    const total = activeHabits.length;
+    const todayDone = activeHabits.filter((h) => (logsMap[h.id] ?? []).includes(todayKey)).length;
     const todayPct = total ? Math.round((todayDone / total) * 100) : 0;
 
     let streak = 0;
@@ -197,7 +245,7 @@ export default function HabitMatrix({
       if (todayDone < total) cursor.setDate(cursor.getDate() - 1);
       for (let i = 0; i < 400; i++) {
         const key = toDateKey(cursor);
-        const doneCount = habits.filter((h) => (logsMap[h.id] ?? []).includes(key)).length;
+        const doneCount = activeHabits.filter((h) => (logsMap[h.id] ?? []).includes(key)).length;
         if (doneCount === total) {
           streak++;
           cursor.setDate(cursor.getDate() - 1);
@@ -215,7 +263,7 @@ export default function HabitMatrix({
     let hits = 0;
     for (let d = 1; d <= elapsedDays; d++) {
       const mk = `${viewYear}-${pad2(viewMonth + 1)}-${pad2(d)}`;
-      for (const h of habits) {
+      for (const h of activeHabits) {
         if ((logsMap[h.id] ?? []).includes(mk)) hits++;
       }
     }
@@ -223,7 +271,7 @@ export default function HabitMatrix({
     const monthPct = denom > 0 ? Math.round((hits / denom) * 100) : 0;
 
     onStatsChange({ todayPct, streak, monthPct });
-  }, [habits, logsMap, todayKey, now, viewYear, viewMonth, daysInMonth, onStatsChange]);
+  }, [activeHabits, logsMap, todayKey, now, viewYear, viewMonth, daysInMonth, onStatsChange]);
 
   const addMutation = useMutation({
     mutationFn: (habitName: string) =>
@@ -234,7 +282,7 @@ export default function HabitMatrix({
     onMutate: async (habitName) => {
       await qc.cancelQueries({ queryKey });
       const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      const tempHabit: Habit = { id: tempId, name: habitName, logs: [] };
+      const tempHabit: Habit = { id: tempId, name: habitName, archived: false, logs: [] };
       qc.setQueryData<HabitsQueryData>(queryKey, (prev) => appendCachedHabit(prev, tempHabit));
       return { tempId };
     },
@@ -284,6 +332,45 @@ export default function HabitMatrix({
     },
   });
 
+  const reorderMutation = useMutation({
+    mutationFn: (orderedIds: string[]) =>
+      apiFetch<unknown>("/api/habits/reorder", {
+        method: "PATCH",
+        body: JSON.stringify({ orderedIds }),
+      }),
+    onMutate: async (orderedIds) => {
+      await qc.cancelQueries({ queryKey });
+      const previous = qc.getQueryData<HabitsQueryData>(queryKey);
+      qc.setQueryData<HabitsQueryData>(queryKey, (prev) => reorderCachedHabits(prev, orderedIds));
+      return { previous };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) qc.setQueryData(queryKey, context.previous);
+      showError("Couldn't save habit order — reverted");
+    },
+  });
+
+  const archiveMutation = useMutation({
+    mutationFn: ({ id, archived }: { id: string; archived: boolean }) =>
+      apiFetch<Habit>(`/api/habits/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ archived }),
+      }),
+    onMutate: async ({ id, archived }) => {
+      await qc.cancelQueries({ queryKey });
+      const previous = qc.getQueryData<HabitsQueryData>(queryKey);
+      qc.setQueryData<HabitsQueryData>(queryKey, (prev) => setCachedHabitArchived(prev, id, archived));
+      return { previous };
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["habits"] });
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) qc.setQueryData(queryKey, context.previous);
+      showError("Couldn't update archive status — reverted");
+    },
+  });
+
   const toggleMutation = useMutation({
     mutationFn: ({ id, date, completed }: { id: string; date: string; completed: boolean }) =>
       apiFetch<unknown>(`/api/habits/${id}/logs/${date}`, {
@@ -304,20 +391,6 @@ export default function HabitMatrix({
     },
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => apiFetch<void>(`/api/habits/${id}`, { method: "DELETE" }),
-    onMutate: async (id) => {
-      await qc.cancelQueries({ queryKey });
-      const previous = qc.getQueryData<HabitsQueryData>(queryKey);
-      qc.setQueryData<HabitsQueryData>(queryKey, (prev) => removeCachedHabit(prev, id));
-      return { previous };
-    },
-    onError: (_err, _id, context) => {
-      if (context?.previous) qc.setQueryData(queryKey, context.previous);
-      showError("Couldn't delete habit — reverted");
-    },
-  });
-
   function scrollMatrixToToday() {
     const scroller = scrollRef.current;
     if (!scroller) return;
@@ -331,7 +404,7 @@ export default function HabitMatrix({
 
   useEffect(() => {
     scrollMatrixToToday();
-  }, [viewYear, viewMonth, habits.length]);
+  }, [viewYear, viewMonth, visibleHabits.length]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -378,7 +451,10 @@ export default function HabitMatrix({
     const trimmed = name.trim();
     if (!trimmed) return;
     if (demoMode) {
-      setDemoHabits((prev) => [...prev, { id: `h_${Date.now()}`, name: trimmed, logs: [] }]);
+      setDemoHabits((prev) => [
+        ...prev,
+        { id: `h_${Date.now()}`, name: trimmed, sortOrder: prev.length, archived: false, logs: [] },
+      ]);
     } else {
       addMutation.mutate(trimmed);
     }
@@ -396,6 +472,55 @@ export default function HabitMatrix({
       return;
     }
     toggleMutation.mutate({ id, date, completed: !currentlyDone });
+  }
+
+  function handleMoveHabit(habitId: string, direction: -1 | 1) {
+    const activeIds = activeHabits.map((h) => h.id);
+    const idx = activeIds.indexOf(habitId);
+    const targetIdx = idx + direction;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= activeIds.length) return;
+
+    const nextIds = [...activeIds];
+    const [moved] = nextIds.splice(idx, 1);
+    if (!moved) return;
+    nextIds.splice(targetIdx, 0, moved);
+
+    if (demoMode) {
+      setDemoHabits((prev) => {
+        const map = new Map(prev.map((h) => [h.id, h]));
+        const reordered: Habit[] = [];
+        nextIds.forEach((id, i) => {
+          const item = map.get(id);
+          if (item) reordered.push({ ...item, sortOrder: i });
+        });
+        const archived = prev.filter((h) => h.archived);
+        return [...reordered, ...archived];
+      });
+    } else {
+      reorderMutation.mutate(nextIds);
+    }
+  }
+
+  function handleSetArchived(habit: Habit, archived: boolean) {
+    if (habit.id.startsWith("temp-")) return;
+    if (demoMode) {
+      setDemoHabits((prev) =>
+        prev.map((h) => (h.id === habit.id ? { ...h, archived } : h))
+      );
+    } else {
+      archiveMutation.mutate({ id: habit.id, archived });
+    }
+
+    if (archived) {
+      showToast({
+        message: `Archived "${habit.name}"`,
+        kind: "undo",
+        durationMs: 4000,
+        onUndo: () => handleSetArchived(habit, false),
+      });
+    } else {
+      showToast({ message: `Restored "${habit.name}"`, kind: "info" });
+    }
   }
 
   function finishRename(habit: Habit, save: boolean) {
@@ -424,7 +549,7 @@ export default function HabitMatrix({
       <h2 id="habits-heading" className="sr-only">Monthly Habit Tracker</h2>
 
       <TodayStrip
-        habits={habits}
+        habits={activeHabits}
         logsMap={logsMap}
         todayKey={todayKey}
         onToggle={handleToggle}
@@ -442,9 +567,19 @@ export default function HabitMatrix({
             &gt;
           </button>
         </div>
-        <button className="btn" type="button" onClick={goToday}>
-          Today
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <button
+            className={`toggle-chip${showArchived ? " is-active" : ""}`}
+            type="button"
+            aria-pressed={showArchived}
+            onClick={() => setShowArchived((v) => !v)}
+          >
+            {showArchived && archivedCount > 0 ? `Archived (${archivedCount})` : "Archived"}
+          </button>
+          <button className="btn" type="button" onClick={goToday}>
+            Today
+          </button>
+        </div>
       </div>
 
       <div className="matrix-scroll" ref={scrollRef}>
@@ -466,14 +601,44 @@ export default function HabitMatrix({
             </tr>
           </thead>
           <tbody>
-            {habits.map((habit) => {
+            {visibleHabits.map((habit) => {
               const doneArr = logsMap[habit.id] ?? [];
               const doneSet = new Set(doneArr);
               const hitCount = days.filter((d) => doneSet.has(d.key)).length;
+              const isArchived = Boolean(habit.archived);
+              const activeIdx = isArchived ? -1 : activeHabits.findIndex((h) => h.id === habit.id);
+
               return (
-                <tr key={habit.id}>
+                <tr key={habit.id} className={isArchived ? "is-archived" : undefined}>
                   <td className="sticky-col">
                     <div className="habit-meta">
+                      {!isArchived && (
+                        <div className="habit-reorder" aria-label={`Reorder ${habit.name}`}>
+                          <button
+                            type="button"
+                            className="habit-move-btn"
+                            aria-label={`Move ${habit.name} up`}
+                            disabled={activeIdx <= 0 || habit.id.startsWith("temp-")}
+                            onClick={() => handleMoveHabit(habit.id, -1)}
+                          >
+                            ▲
+                          </button>
+                          <button
+                            type="button"
+                            className="habit-move-btn"
+                            aria-label={`Move ${habit.name} down`}
+                            disabled={
+                              activeIdx < 0 ||
+                              activeIdx >= activeHabits.length - 1 ||
+                              habit.id.startsWith("temp-")
+                            }
+                            onClick={() => handleMoveHabit(habit.id, 1)}
+                          >
+                            ▼
+                          </button>
+                        </div>
+                      )}
+
                       {editingId === habit.id ? (
                         <input
                           type="text"
@@ -494,9 +659,9 @@ export default function HabitMatrix({
                       ) : (
                         <span
                           className="habit-name"
-                          title="Double-click to rename"
+                          title={isArchived ? "Archived habit" : "Double-click to rename"}
                           onDoubleClick={() => {
-                            if (habit.id.startsWith("temp-")) return;
+                            if (isArchived || habit.id.startsWith("temp-")) return;
                             setEditingId(habit.id);
                             setEditingText(habit.name);
                           }}
@@ -504,21 +669,19 @@ export default function HabitMatrix({
                           {habit.name}
                         </span>
                       )}
+
                       <span className="habit-ratio tabular">
                         {hitCount}/{daysInMonth}
                       </span>
+
                       <button
                         type="button"
                         className="habit-del"
-                        aria-label={`Delete ${habit.name}`}
-                        onClick={() => {
-                          if (habit.id.startsWith("temp-")) return;
-                          if (!window.confirm(`Delete habit "${habit.name}" and its history?`)) return;
-                          if (demoMode) setDemoHabits((p) => p.filter((x) => x.id !== habit.id));
-                          else deleteMutation.mutate(habit.id);
-                        }}
+                        title={isArchived ? "Restore habit" : "Archive habit"}
+                        aria-label={isArchived ? `Restore ${habit.name}` : `Archive ${habit.name}`}
+                        onClick={() => handleSetArchived(habit, !isArchived)}
                       >
-                        &times;
+                        {isArchived ? "↺" : "×"}
                       </button>
                     </div>
                   </td>
@@ -532,6 +695,7 @@ export default function HabitMatrix({
                           className={btnClass}
                           aria-label={`${habit.name} on ${d.key}`}
                           aria-pressed={isDone}
+                          disabled={isArchived}
                           style={{ touchAction: "manipulation" }}
                           onClick={() => handleToggle(habit.id, d.key, isDone)}
                         />

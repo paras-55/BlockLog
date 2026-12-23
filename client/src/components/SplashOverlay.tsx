@@ -1,37 +1,42 @@
 import { useEffect, useRef, useState } from "react";
 
-// Exact pixel map matching BlockLog icon.jpg:
-// ' ' = transparent, 'W' = white checkmark,
-// 'L' = bright green top step, 'M' = medium green body, 'D' = dark green shadow
+// Strict 24x24 square pixel map matching BlockLog icon.jpg
+// W = white checkmark, L = bright green top step, M = mid green body, D = dark green shadow
 const LOGO_GRID: string[] = [
-  "                    W ",
-  "                   WW ",
-  "                  WW  ",
-  "                 WW   ",
-  "              WW WW   ",
-  "               WWW    ",
-  "                W     ",
-  "              LLLLMM  ",
-  "            MMMMMMMD  ",
-  "          LLLLMMMMMD  ",
-  "        MMMMMMDDDDDD  ",
-  "      LLLLMMMMDDDDDD  ",
-  "    MMMMMMDDDDDDDDDD  ",
-  "  LLLLMMMMDDDDDDDDDD  ",
+  "                        ",
+  "                      W ",
+  "                     WW ",
+  "                    WW  ",
+  "                   WW   ",
+  "               WW WW    ",
+  "                WWW     ",
+  "                 W      ",
+  "               LLLLMM   ",
+  "               MMMMMD   ",
+  "             LLLLMMMD   ",
+  "             MMMMMMDD   ",
+  "           LLLLMMMMMD   ",
+  "           MMMMMDDDDD   ",
+  "         LLLLMMMDDDDD   ",
+  "         MMMMMDDDDDDD   ",
+  "       LLLLMMMDDDDDDD   ",
+  "       MMMMDDDDDDDDDD   ",
+  "     LLLLMMDDDDDDDDDD   ",
+  "     MMMMDDDDDDDDDDDD   ",
+  "   LLLLMMDDDDDDDDDDDD   ",
+  "   MMMMDDDDDDDDDDDDDD   ",
+  "   MMMMDDDDDDDDDDDDDD   ",
+  "                        ",
 ];
 
 const COLOR_MAP: Record<string, string> = {
-  W: "#f8fafc", // crisp white pixel checkmark
-  L: "#2fd155", // bright green step top
-  M: "#1ea946", // mid green riser/body
-  D: "#075d24", // dark green shadow
+  W: "#f8fafc",
+  L: "#2fd155",
+  M: "#1ea946",
+  D: "#075d24",
 };
 
-export default function SplashOverlay({
-  onDone,
-}: {
-  onDone?: () => void;
-}) {
+export default function SplashOverlay({ onDone }: { onDone?: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [visible, setVisible] = useState(true);
 
@@ -61,11 +66,8 @@ export default function SplashOverlay({
     const rows = LOGO_GRID.length;
     const cols = LOGO_GRID[0]!.length;
 
-    const displaySize = Math.min(180, Math.max(120, Math.min(width, height) * 0.36));
-    const cellW = displaySize / cols;
-    const cellH = displaySize / rows;
-    const cell = Math.min(cellW, cellH);
-
+    const displaySize = Math.min(200, Math.max(150, Math.min(width, height) * 0.42));
+    const cell = displaySize / Math.max(rows, cols);
     const totalW = cell * cols;
     const totalH = cell * rows;
     const originX = (width - totalW) / 2;
@@ -92,11 +94,9 @@ export default function SplashOverlay({
 
         const x = originX + c * cell;
         const y = originY + r * cell;
-
-        // Slight upward/outward scatter bias with checkmark bursting slightly earlier
         const angle = (Math.random() - 0.5) * Math.PI * 1.5 - Math.PI / 2;
         const speed = 130 + Math.random() * 210;
-        const delay = (rows - r) * 14 + c * 8 + Math.random() * 75;
+        const delay = (rows - r) * 14 + c * 7 + Math.random() * 70;
 
         particles.push({
           x,
@@ -110,8 +110,8 @@ export default function SplashOverlay({
       }
     }
 
-    const holdMs = 320; // Briefly show the crisp logo before it disintegrates
-    const scatterMs = 780;
+    const holdMs = 260;
+    const scatterMs = 760;
     const totalDuration = holdMs + scatterMs;
     const startTime = performance.now();
     let rafId = 0;
@@ -120,16 +120,17 @@ export default function SplashOverlay({
       const elapsed = now - startTime;
       const progress = Math.min(1, elapsed / totalDuration);
 
-      ctx!.clearRect(0, 0, width, height);
+      ctx!.fillStyle = "#0d0f12";
+      ctx!.fillRect(0, 0, width, height);
 
       for (const p of particles) {
         const t = Math.max(0, elapsed - holdMs - p.delay);
-        const eased = Math.min(1, t / 560);
+        const eased = Math.min(1, t / 540);
         const quad = eased * eased;
 
         const curX = p.x + p.vx * quad;
         const curY = p.y + p.vy * quad + 110 * quad;
-        const curSize = Math.ceil(cell + 0.5) * (1 - eased * 0.6);
+        const curSize = Math.ceil(cell + 0.6) * (1 - eased * 0.58);
         const curAlpha = Math.max(0, 1 - eased * 1.15);
 
         if (curAlpha <= 0.01) continue;
@@ -164,12 +165,12 @@ export default function SplashOverlay({
       style={{
         position: "fixed",
         inset: 0,
-        zIndex: 9999,
+        zIndex: 99999,
         background: "#0d0f12",
         pointerEvents: "none",
       }}
     >
-      <canvas ref={canvasRef} />
+      <canvas ref={canvasRef} style={{ display: "block" }} />
     </div>
   );
 }

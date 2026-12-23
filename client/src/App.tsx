@@ -4,6 +4,7 @@ import { apiFetch } from "./api/client";
 import HabitMatrix, { type HabitStats } from "./components/HabitMatrix";
 import TaskList from "./components/TaskList";
 import TrendChart from "./components/TrendChart";
+import ScreenTimeTrend from "./components/ScreenTimeTrend";
 import SettingsModal from "./components/SettingsModal";
 import SplashOverlay from "./components/SplashOverlay";
 import LoginBackground from "./components/LoginBackground";
@@ -242,7 +243,10 @@ export default function App() {
 
         <HabitMatrix demoMode={demoMode} onStatsChange={handleStatsChange} />
         <TaskList demoMode={demoMode} />
-        <TrendChart demoMode={demoMode} />
+        <div className="trends-grid">
+          <TrendChart demoMode={demoMode} />
+          <ScreenTimeTrend demoMode={demoMode} />
+        </div>
 
         <footer className="footer">
           <div className="sync-status">

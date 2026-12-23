@@ -1,4 +1,6 @@
 import { Router, type RequestHandler } from "express";
+import { z } from "zod";
+import { prisma as defaultPrisma } from "../db/prisma.js";
 import { HttpError } from "../middleware/errorHandler.js";
 import { dateKeySchema, dateRangeQuerySchema } from "../schemas/habits.js";
 import {
@@ -7,6 +9,21 @@ import {
   upsertWeightSchema,
 } from "../schemas/metrics.js";
 import { formatDateKey, parseIsoDateKey } from "../utils/date.js";
+
+const upsertScreenTimeSchema = z.object({
+  date: dateKeySchema,
+  minutes: z
+    .number({ message: "minutes must be an integer" })
+    .finite("minutes must be finite")
+    .int("minutes must be an integer")
+    .min(0, "minutes must be >= 0")
+    .max(1440, "minutes must be <= 1440"),
+});
+
+export interface ScreenTimeLogRecord {
+  date: Date;
+  minutes: number;
+}
 
 export interface WeightLogRecord {
   id: string;
@@ -163,6 +180,48 @@ export function createMetricsRouter(deps: MetricsRouterDeps): Router {
 
     const goals = await deps.updateGoals(user.id, updateData);
     res.status(200).json(goals);
+  });
+
+  router.get("/screentime", async (req, res) => {
+    const user = req.user;
+    if (!user) throw new HttpError(401, "Authentication required");
+
+    const logs = await defaultPrisma.screenTimeLog.findMany({
+      where: { userId: user.id },
+      orderBy: { date: "asc" },
+    });
+
+    res.status(200).json(
+      logs.map((log) => ({
+        date: formatDateKey(log.date),
+        minutes: log.minutes,
+      }))
+    );
+  });
+
+  router.post("/screentime", async (req, res) => {
+    const user = req.user;
+    if (!user) throw new HttpError(401, "Authentication required");
+
+    const parsed = upsertScreenTimeSchema.parse(req.body);
+    const date = parseIsoDateKey(parsed.date);
+
+    const log = await defaultPrisma.screenTimeLog.upsert({
+      where: { userId_date: { userId: user.id, date } },
+      create: {
+        userId: user.id,
+        date,
+        minutes: parsed.minutes,
+      },
+      update: {
+        minutes: parsed.minutes,
+      },
+    });
+
+    res.status(200).json({
+      date: formatDateKey(log.date),
+      minutes: log.minutes,
+    });
   });
 
   return router;

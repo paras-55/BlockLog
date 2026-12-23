@@ -21,11 +21,12 @@ model User {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
-  habits       Habit[]
-  habitLogs    HabitLog[]
-  tasks        Task[]
-  weightLogs   WeightLog[]
-  stepLogs     StepLog[]
+  habits         Habit[]
+  habitLogs      HabitLog[]
+  tasks          Task[]
+  weightLogs     WeightLog[]
+  stepLogs       StepLog[]
+  screenTimeLogs ScreenTimeLog[]
 }
 
 model Habit {
@@ -100,4 +101,15 @@ model StepLog {
 
   @@unique([userId, date])
   @@index([userId, date])
+}
+
+model ScreenTimeLog {
+  userId  String
+  date    DateTime @db.Date
+  minutes Int
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, date])
+  @@map("screen_time_logs")
 }

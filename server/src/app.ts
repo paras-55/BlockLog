@@ -147,6 +147,26 @@ function createDefaultIngestDeps(): IngestRouterDeps {
       await syncStepHabitsForDate(userId, date, steps);
       return saved;
     },
+    async upsertScreenTimeLog({ userId, date, minutes }) {
+      const saved = await defaultPrisma.screenTimeLog.upsert({
+        where: {
+          userId_date: { userId, date },
+        },
+        create: {
+          userId,
+          date,
+          minutes,
+        },
+        update: {
+          minutes,
+        },
+        select: {
+          date: true,
+          minutes: true,
+        },
+      });
+      return saved;
+    },
   };
 }
 

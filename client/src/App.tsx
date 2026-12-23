@@ -155,7 +155,6 @@ export default function App() {
         <LoginBackground />
         <main className="modal login-card" style={{ maxWidth: 380, width: "100%" }}>
           <div className="brand" style={{ marginBottom: 4 }}>
-            <img src="/icon.png" alt="BlockLog logo" className="brand-logo" width={28} height={28} />
             <h1 className="brand-title">BlockLog</h1>
           </div>
           <p className="modal-desc">
@@ -204,7 +203,6 @@ export default function App() {
       <div className="app-shell">
         <header className="topbar">
           <div className="brand">
-            <img src="/icon.png" alt="BlockLog logo" className="brand-logo" width={28} height={28} />
             <h1 className="brand-title">BlockLog</h1>
           </div>
 

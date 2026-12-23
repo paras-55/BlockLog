@@ -22,6 +22,7 @@ const STORAGE_THEME_KEY = "blocklog_theme";
 
 export default function App() {
   const queryClient = useQueryClient();
+  const [showSplash, setShowSplash] = useState(true);
   const [demoMode, setDemoMode] = useState(false);
   const [isRegister, setIsRegister] = useState(false);
   const [email, setEmail] = useState("");
@@ -35,6 +36,7 @@ export default function App() {
   );
 
   const handleStatsChange = useCallback((next: HabitStats) => setStats(next), []);
+  const handleSplashDone = useCallback(() => setShowSplash(false), []);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -123,91 +125,82 @@ export default function App() {
     queryClient.setQueryData(["me"], null);
   }
 
+  let content;
+
   if (isLoading && !demoMode) {
-    return (
-      <>
-        <SplashOverlay />
-        <div
-          style={{
-            minHeight: "100dvh",
-            display: "grid",
-            placeItems: "center",
-            color: "var(--text-muted)",
-            background: "var(--bg, #0a0c0f)",
-          }}
-        >
-          Loading BlockLog...
-        </div>
-      </>
+    content = (
+      <div
+        style={{
+          minHeight: "100dvh",
+          display: "grid",
+          placeItems: "center",
+          color: "var(--text-muted)",
+          background: "var(--bg, #08090a)",
+        }}
+      >
+        Loading BlockLog...
+      </div>
     );
-  }
+  } else if (!user && !demoMode) {
+    content = (
+      <div
+        style={{
+          position: "relative",
+          minHeight: "100dvh",
+          display: "grid",
+          placeItems: "center",
+          padding: 16,
+        }}
+      >
+        <LoginBackground />
+        <main className="modal login-card" style={{ maxWidth: 380, width: "100%" }}>
+          <div className="brand" style={{ marginBottom: 4 }}>
+            <img src="/icon.png" alt="BlockLog logo" className="brand-logo" width={28} height={28} />
+            <h1 className="brand-title">BlockLog</h1>
+          </div>
+          <p className="modal-desc">
+            {isRegister ? "Create your account" : "Sign in to sync your tracker"}
+          </p>
 
-  if (!user && !demoMode) {
-    return (
-      <>
-        <SplashOverlay />
-        <div
-          style={{
-            position: "relative",
-            minHeight: "100dvh",
-            display: "grid",
-            placeItems: "center",
-            padding: 16,
-          }}
-        >
-          <LoginBackground />
-          <main className="modal login-card" style={{ maxWidth: 380, width: "100%" }}>
-            <div className="brand" style={{ marginBottom: 4 }}>
-              <img src="/icon.png" alt="BlockLog logo" className="brand-logo" width={28} height={28} />
-              <h1 className="brand-title">BlockLog</h1>
-            </div>
-            <p className="modal-desc">
-              {isRegister ? "Create your account" : "Sign in to sync your tracker"}
-            </p>
+          <form onSubmit={handleSubmit} style={{ display: "grid", gap: 10 }}>
+            <input
+              className="input"
+              type="email"
+              placeholder="Email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+            <input
+              className="input"
+              type="password"
+              placeholder="Password (min 8 chars)"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              minLength={8}
+              required
+            />
+            {authError && (
+              <p style={{ color: "var(--danger)", fontSize: 12, margin: 0 }}>{authError}</p>
+            )}
+            <button className="btn btn-primary" type="submit" disabled={submitting}>
+              {submitting ? "Please wait..." : isRegister ? "Register" : "Sign In"}
+            </button>
+          </form>
 
-            <form onSubmit={handleSubmit} style={{ display: "grid", gap: 10 }}>
-              <input
-                className="input"
-                type="email"
-                placeholder="Email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-              <input
-                className="input"
-                type="password"
-                placeholder="Password (min 8 chars)"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                minLength={8}
-                required
-              />
-              {authError && (
-                <p style={{ color: "var(--danger)", fontSize: 12, margin: 0 }}>{authError}</p>
-              )}
-              <button className="btn btn-primary" type="submit" disabled={submitting}>
-                {submitting ? "Please wait..." : isRegister ? "Register" : "Sign In"}
-              </button>
-            </form>
-
-            <div className="modal-actions">
-              <button className="btn btn-ghost" type="button" onClick={() => setIsRegister((v) => !v)}>
-                {isRegister ? "Have an account? Sign in" : "Need an account? Register"}
-              </button>
-              <button className="btn" type="button" onClick={() => setDemoMode(true)}>
-                Try Demo
-              </button>
-            </div>
-          </main>
-        </div>
-      </>
+          <div className="modal-actions">
+            <button className="btn btn-ghost" type="button" onClick={() => setIsRegister((v) => !v)}>
+              {isRegister ? "Have an account? Sign in" : "Need an account? Register"}
+            </button>
+            <button className="btn" type="button" onClick={() => setDemoMode(true)}>
+              Try Demo
+            </button>
+          </div>
+        </main>
+      </div>
     );
-  }
-
-  return (
-    <>
-      <SplashOverlay />
+  } else {
+    content = (
       <div className="app-shell">
         <header className="topbar">
           <div className="brand">
@@ -276,6 +269,13 @@ export default function App() {
           />
         )}
       </div>
+    );
+  }
+
+  return (
+    <>
+      {showSplash && <SplashOverlay onDone={handleSplashDone} />}
+      {content}
     </>
   );
 }

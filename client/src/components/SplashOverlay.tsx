@@ -120,7 +120,7 @@ export default function SplashOverlay({ onDone }: { onDone?: () => void }) {
       const elapsed = now - startTime;
       const progress = Math.min(1, elapsed / totalDuration);
 
-      ctx!.fillStyle = "#0d0f12";
+      ctx!.fillStyle = "#08090a";
       ctx!.fillRect(0, 0, width, height);
 
       for (const p of particles) {
@@ -166,7 +166,7 @@ export default function SplashOverlay({ onDone }: { onDone?: () => void }) {
         position: "fixed",
         inset: 0,
         zIndex: 99999,
-        background: "#0d0f12",
+        background: "#08090a",
         pointerEvents: "none",
       }}
     >

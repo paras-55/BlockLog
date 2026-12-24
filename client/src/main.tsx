@@ -14,7 +14,8 @@ const queryClient = new QueryClient({
       gcTime: 1000 * 60 * 30, // keep unused data in memory for 30 min
       refetchOnWindowFocus: false, // stop redundant refetches on tab switch
       refetchOnReconnect: true,
-      refetchInterval: 30_000, // auto-sync every 30s while open
+      refetchInterval: false,
+      refetchIntervalInBackground: false,
     },
   },
 });

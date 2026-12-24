@@ -32,7 +32,14 @@ function createTestDeps() {
     })
   );
 
-  return { findUserByApiKeyHash, upsertStepLog };
+  const upsertScreenTimeLog = vi.fn<IngestRouterDeps["upsertScreenTimeLog"]>(
+    async (params) => ({
+      date: params.date,
+      minutes: params.minutes,
+    })
+  );
+
+  return { findUserByApiKeyHash, upsertStepLog, upsertScreenTimeLog };
 }
 
 describe("BlockLog server", () => {
@@ -140,6 +147,44 @@ describe("BlockLog server", () => {
     expect(res.body.date).toBe(expectedToday);
     expect(res.body.steps).toBe(8421);
     expect(res.body.source).toBe("macrodroid");
+  });
+
+  it("preserves an explicit screen-time date key from MacroDroid", async () => {
+    const deps = createTestDeps();
+    const app = createApp({ ingestDeps: deps });
+
+    const res = await request(app)
+      .post("/api/ingest/screentime")
+      .set("x-api-key", TEST_API_KEY)
+      .send({ date: "2026-12-21", minutes: "143" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ date: "2026-12-21", minutes: 143 });
+    expect(deps.upsertScreenTimeLog).toHaveBeenCalledWith({
+      userId: "user_test_1",
+      date: new Date("2026-12-21T00:00:00.000Z"),
+      minutes: 143,
+    });
+  });
+
+  it("rejects invalid screen-time date keys and minute values", async () => {
+    const deps = createTestDeps();
+    const app = createApp({ ingestDeps: deps });
+
+    for (const body of [
+      { date: "2026-02-31", minutes: 120 },
+      { date: "2026-12-21", minutes: 12.5 },
+      { date: "2026-12-21", minutes: 1441 },
+    ]) {
+      const res = await request(app)
+        .post("/api/ingest/screentime")
+        .set("x-api-key", TEST_API_KEY)
+        .send(body);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe("Validation failed");
+    }
+
+    expect(deps.upsertScreenTimeLog).not.toHaveBeenCalled();
   });
 
   it("returns 400 for malformed JSON bodies", async () => {

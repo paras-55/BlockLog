@@ -21,6 +21,7 @@ import {
   createMetricsRouter,
   type MetricsRouterDeps,
 } from "./routes/metrics.js";
+import { createInsightsRouter } from "./routes/insights.js";
 import { createTasksRouter, type TasksRouterDeps } from "./routes/tasks.js";
 
 export interface AppOptions {
@@ -600,6 +601,7 @@ export function createApp(options: AppOptions = {}): Express {
     "/api/metrics",
     createMetricsRouter(options.metricsDeps ?? createDefaultMetricsDeps(requireJwt))
   );
+  app.use("/api/insights", createInsightsRouter(requireJwt));
   app.use(
     "/api/ingest",
     createIngestRouter(options.ingestDeps ?? createDefaultIngestDeps())

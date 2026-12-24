@@ -26,6 +26,7 @@ function shortDate(dateKey: string): string {
 }
 
 function formatDuration(minutes: number): string {
+  if (!Number.isFinite(minutes)) return "—";
   const m = Math.max(0, Math.round(minutes));
   const h = Math.floor(m / 60);
   const rem = m % 60;
@@ -116,7 +117,7 @@ function ScreenTimeSvgChart({
     return () => ro.disconnect();
   }, []);
 
-  if (!data.length) {
+  if (!data.length || data.some((entry) => !Number.isFinite(entry.minutes))) {
     return (
       <div className="chart-canvas" ref={boxRef}>
         <div className="chart-empty">No entries in this range</div>
@@ -132,7 +133,7 @@ function ScreenTimeSvgChart({
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
-  const vals = data.map((p) => p.minutes);
+  const vals = data.map((p) => p.minutes).filter(Number.isFinite);
   vals.push(limit);
   const scale = computeScale(Math.max(...vals), 4);
 
@@ -329,7 +330,15 @@ export default function ScreenTimeTrend({ demoMode }: { demoMode: boolean }) {
 
   const allEntries = useMemo(() => {
     const source = demoMode ? demoEntries : data ?? [];
-    return [...source].sort((a, b) => a.date.localeCompare(b.date));
+    return source
+      .filter(
+        (entry) =>
+          /^\d{4}-\d{2}-\d{2}$/.test(entry.date) &&
+          Number.isInteger(entry.minutes) &&
+          entry.minutes >= 0 &&
+          entry.minutes <= 1440
+      )
+      .sort((a, b) => a.date.localeCompare(b.date));
   }, [demoMode, demoEntries, data]);
 
   const series = useMemo(() => {

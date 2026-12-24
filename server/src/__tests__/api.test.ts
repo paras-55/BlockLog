@@ -303,6 +303,35 @@ function createInMemoryApp() {
 }
 
 describe("Auth & API key routes", () => {
+  it("supports credentialed Vercel and Capacitor CORS preflights", async () => {
+    const origins = [
+      "https://blocklog.vercel.app",
+      "https://localhost",
+      "capacitor://localhost",
+    ];
+    const app = createApp({ clientUrl: origins.join(",") });
+
+    for (const origin of origins) {
+      const res = await request(app)
+        .options("/api/ingest/screentime")
+        .set("Origin", origin)
+        .set("Access-Control-Request-Method", "POST")
+        .set("Access-Control-Request-Headers", "content-type,x-api-key");
+
+      expect(res.status).toBe(204);
+      expect(res.headers["access-control-allow-origin"]).toBe(origin);
+      expect(res.headers["access-control-allow-credentials"]).toBe("true");
+      expect(res.headers["access-control-allow-headers"]).toContain("x-api-key");
+    }
+  });
+
+  it("requires authentication for weekly insights", async () => {
+    const res = await request(createApp()).get("/api/insights/weekly");
+
+    expect(res.status).toBe(401);
+    expect(res.body.error).toBe("Authentication required");
+  });
+
   it("registers, fetches /me, logs out, and rejects unauthenticated access", async () => {
     const { app } = createInMemoryApp();
     const agent = request.agent(app);

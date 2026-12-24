@@ -5,6 +5,7 @@ import HabitMatrix, { type HabitStats } from "./components/HabitMatrix";
 import TaskList from "./components/TaskList";
 import TrendChart from "./components/TrendChart";
 import ScreenTimeTrend from "./components/ScreenTimeTrend";
+import InsightsPanel from "./components/InsightsPanel";
 import SettingsModal from "./components/SettingsModal";
 import SplashOverlay from "./components/SplashOverlay";
 import LoginBackground from "./components/LoginBackground";
@@ -48,6 +49,46 @@ export default function App() {
     const meta = document.getElementById("meta-theme-color");
     if (meta) meta.setAttribute("content", theme === "dark" ? "#08090a" : "#f6f7f9");
   }, [theme]);
+
+  useEffect(() => {
+    let intervalId: number | null = null;
+    const dashboardQueryKeys = new Set(["habits", "tasks", "metrics", "screentime", "insights"]);
+    const refetchVisibleQueries = () => {
+      if (document.visibilityState === "visible") {
+        void queryClient.invalidateQueries({
+          refetchType: "active",
+          predicate: (query) => dashboardQueryKeys.has(String(query.queryKey[0])),
+        });
+      }
+    };
+    const stopPolling = () => {
+      if (intervalId !== null) {
+        window.clearInterval(intervalId);
+        intervalId = null;
+      }
+    };
+    const startPolling = () => {
+      if (document.visibilityState !== "visible" || intervalId !== null) return;
+      intervalId = window.setInterval(refetchVisibleQueries, 15_000);
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        startPolling();
+        refetchVisibleQueries();
+      } else {
+        stopPolling();
+      }
+    };
+
+    window.addEventListener("focus", refetchVisibleQueries);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    startPolling();
+    return () => {
+      window.removeEventListener("focus", refetchVisibleQueries);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      stopPolling();
+    };
+  }, [queryClient]);
 
   function toggleTheme(e: MouseEvent<HTMLButtonElement>) {
     const nextTheme = theme === "dark" ? "light" : "dark";
@@ -240,6 +281,7 @@ export default function App() {
           <TrendChart demoMode={demoMode} />
           <ScreenTimeTrend demoMode={demoMode} />
         </div>
+        <InsightsPanel demoMode={demoMode} />
 
         <footer className="footer">
           <div className="sync-status">

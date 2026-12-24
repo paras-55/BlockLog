@@ -35,6 +35,12 @@ export function formatDateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+export function addDaysToDateKey(dateKey: string, days: number): string {
+  const date = parseIsoDateKey(dateKey);
+  date.setUTCDate(date.getUTCDate() + days);
+  return formatDateKey(date);
+}
+
 export function getTodayDateKeyInTimeZone(timeZone: string, now: Date = new Date()): string {
   let resolvedTimeZone = "UTC";
   try {

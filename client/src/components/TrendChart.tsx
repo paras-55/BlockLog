@@ -134,7 +134,11 @@ function SvgChart({
     return () => ro.disconnect();
   }, []);
 
-  if (!data.length) {
+  if (
+    !data.length ||
+    data.some((point) => !Number.isFinite(point.value)) ||
+    overlay?.some((point) => !Number.isFinite(point.value))
+  ) {
     return (
       <div className="chart-canvas" ref={boxRef}>
         <div className="chart-empty">No entries in this range</div>
@@ -150,11 +154,14 @@ function SvgChart({
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
-  const vals = data.map((p) => p.value);
+  const vals = data.map((p) => p.value).filter(Number.isFinite);
   if (overlay) {
-    for (const p of overlay) vals.push(p.value);
+    for (const p of overlay) {
+      if (Number.isFinite(p.value)) vals.push(p.value);
+    }
   }
-  if (goal !== null) vals.push(goal);
+  const safeGoal = goal !== null && Number.isFinite(goal) ? goal : null;
+  if (safeGoal !== null) vals.push(safeGoal);
   const scale = computeScale(Math.min(...vals), Math.max(...vals), forceZero, 4);
 
   const yPos = (v: number) => padT + plotH - ((v - scale.min) / (scale.max - scale.min || 1)) * plotH;
@@ -209,10 +216,10 @@ function SvgChart({
           );
         })}
 
-        {goal !== null && (
+        {safeGoal !== null && (
           <g>
-            <line x1={padL} y1={yPos(goal)} x2={width - padR} y2={yPos(goal)} stroke="var(--warn)" strokeWidth="1.3" strokeDasharray="4 3" />
-            <text x={width - padR} y={Math.max(11, yPos(goal) - 5)} textAnchor="end" fill="var(--warn)" fontSize="9.5" fontWeight="600">
+            <line x1={padL} y1={yPos(safeGoal)} x2={width - padR} y2={yPos(safeGoal)} stroke="var(--warn)" strokeWidth="1.3" strokeDasharray="4 3" />
+            <text x={width - padR} y={Math.max(11, yPos(safeGoal) - 5)} textAnchor="end" fill="var(--warn)" fontSize="9.5" fontWeight="600">
               {goalLabel}
             </text>
           </g>
@@ -351,8 +358,12 @@ export default function TrendChart({ demoMode }: { demoMode: boolean }) {
   });
 
   const metrics = demoMode ? demoData : data;
-  const weightGoal = metrics?.weightGoalKg ?? null;
-  const stepsGoal = metrics?.stepsGoal ?? null;
+  const weightGoalValue = metrics?.weightGoalKg ?? null;
+  const stepsGoalValue = metrics?.stepsGoal ?? null;
+  const weightGoal =
+    weightGoalValue !== null && Number.isFinite(weightGoalValue) ? weightGoalValue : null;
+  const stepsGoal =
+    stepsGoalValue !== null && Number.isFinite(stepsGoalValue) ? stepsGoalValue : null;
 
   useEffect(() => {
     setWGoalVal(weightGoal !== null ? String(weightGoal) : "");
@@ -375,6 +386,7 @@ export default function TrendChart({ demoMode }: { demoMode: boolean }) {
     () =>
       (metrics?.weights ?? [])
         .map((w) => ({ date: w.date, value: Number(w.weightKg) }))
+        .filter((point) => Number.isFinite(point.value) && point.value > 0)
         .sort((a, b) => a.date.localeCompare(b.date)),
     [metrics?.weights]
   );
@@ -383,6 +395,7 @@ export default function TrendChart({ demoMode }: { demoMode: boolean }) {
     () =>
       (metrics?.steps ?? [])
         .map((s) => ({ date: s.date, value: Number(s.steps) }))
+        .filter((point) => Number.isFinite(point.value) && point.value >= 0)
         .sort((a, b) => a.date.localeCompare(b.date)),
     [metrics?.steps]
   );

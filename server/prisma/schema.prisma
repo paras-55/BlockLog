@@ -17,7 +17,6 @@ model User {
   apiKeyPrefix String?
   weightGoalKg Decimal?    @db.Decimal(5, 2)
   stepsGoal    Int?
-  dashboardWidgets String[] @default(["habits", "steps", "weight", "screenTime", "tasks"])
   timezone     String      @default("UTC")
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt

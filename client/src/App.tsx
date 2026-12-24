@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent, type MouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "./api/client";
-import { clearUserQueryCache } from "./lib/queryCache";
-import type { HabitStats } from "./components/HabitMatrix";
-import DashboardWidgets from "./components/DashboardWidgets";
+import HabitMatrix, { type HabitStats } from "./components/HabitMatrix";
+import TaskList from "./components/TaskList";
+import TrendChart from "./components/TrendChart";
+import ScreenTimeTrend from "./components/ScreenTimeTrend";
 import InsightsPanel from "./components/InsightsPanel";
 import SettingsModal from "./components/SettingsModal";
 import SplashOverlay from "./components/SplashOverlay";
@@ -30,17 +31,12 @@ export default function App() {
   const [authError, setAuthError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [hasHabitsWidget, setHasHabitsWidget] = useState(true);
   const [stats, setStats] = useState<HabitStats>({ todayPct: 0, streak: 0, monthPct: 0 });
   const [theme, setTheme] = useState<"light" | "dark">(() =>
     document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light"
   );
 
   const handleStatsChange = useCallback((next: HabitStats) => setStats(next), []);
-  const handleWidgetSelectionChange = useCallback(
-    (hasHabits: boolean) => setHasHabitsWidget(hasHabits),
-    []
-  );
   const handleSplashDone = useCallback(() => setShowSplash(false), []);
 
   useEffect(() => {
@@ -56,14 +52,7 @@ export default function App() {
 
   useEffect(() => {
     let intervalId: number | null = null;
-    const dashboardQueryKeys = new Set([
-      "habits",
-      "tasks",
-      "metrics",
-      "screentime",
-      "insights",
-      "dashboard-widgets",
-    ]);
+    const dashboardQueryKeys = new Set(["habits", "tasks", "metrics", "screentime", "insights"]);
     const refetchVisibleQueries = () => {
       if (document.visibilityState === "visible") {
         void queryClient.invalidateQueries({
@@ -160,7 +149,6 @@ export default function App() {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
-      clearUserQueryCache(queryClient);
       await queryClient.invalidateQueries({ queryKey: ["me"] });
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Authentication failed");
@@ -175,8 +163,7 @@ export default function App() {
       return;
     }
     await apiFetch("/api/auth/logout", { method: "POST" });
-    clearUserQueryCache(queryClient);
-    queryClient.removeQueries({ queryKey: ["me"] });
+    queryClient.setQueryData(["me"], null);
   }
 
   let content;
@@ -263,13 +250,11 @@ export default function App() {
           </div>
 
           <div className="topbar-right">
-            {hasHabitsWidget && (
-              <div className="stat-group tabular" aria-label="Habit summary">
-                <span className="stat-item">Today <strong>{stats.todayPct}%</strong></span>
-                <span className="stat-item">Streak <strong>{stats.streak}d</strong></span>
-                <span className="stat-item">Month <strong className="is-accent">{stats.monthPct}%</strong></span>
-              </div>
-            )}
+            <div className="stat-group tabular" aria-label="Habit summary">
+              <span className="stat-item">Today <strong>{stats.todayPct}%</strong></span>
+              <span className="stat-item">Streak <strong>{stats.streak}d</strong></span>
+              <span className="stat-item">Month <strong className="is-accent">{stats.monthPct}%</strong></span>
+            </div>
 
             <button
               className="theme-toggle"
@@ -290,12 +275,12 @@ export default function App() {
           </div>
         </header>
 
-        <DashboardWidgets
-          demoMode={demoMode}
-          userId={user?.id}
-          onStatsChange={handleStatsChange}
-          onWidgetsChange={handleWidgetSelectionChange}
-        />
+        <HabitMatrix demoMode={demoMode} onStatsChange={handleStatsChange} />
+        <TaskList demoMode={demoMode} />
+        <div className="trends-grid">
+          <TrendChart demoMode={demoMode} />
+          <ScreenTimeTrend demoMode={demoMode} />
+        </div>
         <InsightsPanel demoMode={demoMode} />
 
         <footer className="footer">

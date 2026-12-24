@@ -551,13 +551,13 @@ export default function TrendChart({ demoMode }: { demoMode: boolean }) {
   }
 
   return (
-    <section className="trends-grid" aria-label="Body and Step Trends">
+    <>
       {/* Weight Trend */}
-      <article className="card">
+      <article className="card weight-trend-card">
         <div className="chart-header">
           <div>
             <h2 className="chart-title">Weight Trend</h2>
-            <div className="chart-metrics tabular">
+            <div className="chart-metrics tabular weight-trend-metrics">
               <span>Latest: <strong>{wLatest ? `${wLatest.value.toFixed(1)} kg` : "—"}</strong></span>
               <span>7D avg: <strong>{wAvgLatest ? `${wAvgLatest.value.toFixed(1)} kg` : "—"}</strong></span>
               <span>Change: <strong>{`${wChange >= 0 ? "+" : ""}${wChange.toFixed(1)} kg`}</strong></span>
@@ -745,6 +745,6 @@ export default function TrendChart({ demoMode }: { demoMode: boolean }) {
           </form>
         </div>
       </article>
-    </section>
+    </>
   );
 }

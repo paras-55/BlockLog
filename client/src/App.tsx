@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useState, type FormEvent, type MouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "./api/client";
+import { clearUserQueryCache } from "./lib/queryCache";
 import HabitMatrix, { type HabitStats } from "./components/HabitMatrix";
 import TaskList from "./components/TaskList";
 import TrendChart from "./components/TrendChart";
 import ScreenTimeTrend from "./components/ScreenTimeTrend";
 import InsightsPanel from "./components/InsightsPanel";
+import AIAssistantView from "./components/AIAssistantView";
+import PrimaryNavigation from "./components/PrimaryNavigation";
 import SettingsModal from "./components/SettingsModal";
 import SplashOverlay from "./components/SplashOverlay";
 import LoginBackground from "./components/LoginBackground";
+import { parseAppView, type AppView } from "./lib/appNavigation";
 
 interface User {
   id: string;
@@ -32,6 +36,9 @@ export default function App() {
   const [submitting, setSubmitting] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [stats, setStats] = useState<HabitStats>({ todayPct: 0, streak: 0, monthPct: 0 });
+  const [activeView, setActiveView] = useState<AppView>(
+    () => parseAppView(window.location.hash) ?? "dashboard"
+  );
   const [theme, setTheme] = useState<"light" | "dark">(() =>
     document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light"
   );
@@ -49,6 +56,26 @@ export default function App() {
     const meta = document.getElementById("meta-theme-color");
     if (meta) meta.setAttribute("content", theme === "dark" ? "#08090a" : "#f6f7f9");
   }, [theme]);
+
+  useEffect(() => {
+    const syncViewFromHash = () => {
+      const nextView = parseAppView(window.location.hash);
+      if (nextView) {
+        setActiveView(nextView);
+      } else {
+        window.history.replaceState(null, "", "#/dashboard");
+        setActiveView("dashboard");
+      }
+    };
+
+    window.addEventListener("hashchange", syncViewFromHash);
+    syncViewFromHash();
+    return () => window.removeEventListener("hashchange", syncViewFromHash);
+  }, []);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, [activeView]);
 
   useEffect(() => {
     let intervalId: number | null = null;
@@ -149,6 +176,7 @@ export default function App() {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
+      clearUserQueryCache(queryClient);
       await queryClient.invalidateQueries({ queryKey: ["me"] });
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Authentication failed");
@@ -159,11 +187,13 @@ export default function App() {
 
   async function handleLogout() {
     if (demoMode) {
+      clearUserQueryCache(queryClient);
       setDemoMode(false);
       return;
     }
     await apiFetch("/api/auth/logout", { method: "POST" });
-    queryClient.setQueryData(["me"], null);
+    clearUserQueryCache(queryClient);
+    queryClient.removeQueries({ queryKey: ["me"] });
   }
 
   let content;
@@ -249,12 +279,16 @@ export default function App() {
             <h1 className="brand-title">BlockLog</h1>
           </div>
 
+          <PrimaryNavigation activeView={activeView} className="primary-nav-desktop" />
+
           <div className="topbar-right">
-            <div className="stat-group tabular" aria-label="Habit summary">
-              <span className="stat-item">Today <strong>{stats.todayPct}%</strong></span>
-              <span className="stat-item">Streak <strong>{stats.streak}d</strong></span>
-              <span className="stat-item">Month <strong className="is-accent">{stats.monthPct}%</strong></span>
-            </div>
+            {activeView === "dashboard" && (
+              <div className="stat-group tabular" aria-label="Habit summary">
+                <span className="stat-item">Today <strong>{stats.todayPct}%</strong></span>
+                <span className="stat-item">Streak <strong>{stats.streak}d</strong></span>
+                <span className="stat-item">Month <strong className="is-accent">{stats.monthPct}%</strong></span>
+              </div>
+            )}
 
             <button
               className="theme-toggle"
@@ -275,13 +309,20 @@ export default function App() {
           </div>
         </header>
 
-        <HabitMatrix demoMode={demoMode} onStatsChange={handleStatsChange} />
-        <TaskList demoMode={demoMode} />
-        <div className="trends-grid">
-          <TrendChart demoMode={demoMode} />
-          <ScreenTimeTrend demoMode={demoMode} />
-        </div>
-        <InsightsPanel demoMode={demoMode} />
+        <main className="view-content">
+          {activeView === "dashboard" && (
+            <>
+              <HabitMatrix demoMode={demoMode} onStatsChange={handleStatsChange} />
+              <TaskList demoMode={demoMode} />
+              <div className="trends-grid">
+                <TrendChart demoMode={demoMode} />
+                <ScreenTimeTrend demoMode={demoMode} />
+              </div>
+            </>
+          )}
+          {activeView === "insights" && <InsightsPanel demoMode={demoMode} />}
+          {activeView === "assistant" && <AIAssistantView />}
+        </main>
 
         <footer className="footer">
           <div className="sync-status">
@@ -302,6 +343,8 @@ export default function App() {
             </button>
           </div>
         </footer>
+
+        <PrimaryNavigation activeView={activeView} className="primary-nav-mobile" />
 
         {showSettings && !demoMode && (
           <SettingsModal

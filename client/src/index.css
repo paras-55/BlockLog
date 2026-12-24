@@ -1756,6 +1756,7 @@ tr.is-habit-lifted {
 
 ::-webkit-scrollbar-track {
   background: transparent;
+  margin-block: 80px; /* adds space at top and bottom, shortening the scrollbar */
 }
 
 ::-webkit-scrollbar-thumb {

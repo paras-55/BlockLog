@@ -121,7 +121,13 @@ function Odometer({ count }: { count: number }) {
   );
 }
 
-export default function TaskList({ demoMode }: { demoMode: boolean }) {
+export default function TaskList({
+  demoMode,
+  widgetMode = false,
+}: {
+  demoMode: boolean;
+  widgetMode?: boolean;
+}) {
   const qc = useQueryClient();
   const { showToast, showError } = useToast();
   const listRef = useRef<HTMLUListElement>(null);
@@ -145,8 +151,52 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
   });
 
   const allTasks: Task[] = demoMode ? demoTasks : getTaskArray(data);
-  const tasks = allTasks.filter((t) => !t.completed);
-  const remainingCount = tasks.filter((t) => !completingIds.has(t.id)).length;
+  const tasks = widgetMode ? allTasks : allTasks.filter((t) => !t.completed);
+  const remainingCount = allTasks.filter((t) => !t.completed && !completingIds.has(t.id)).length;
+
+  const completionMutation = useMutation({
+    mutationFn: ({ id, completed }: { id: string; completed: boolean }) =>
+      apiFetch<unknown>(`/api/tasks/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ completed }),
+      }),
+    onMutate: async ({ id, completed }) => {
+      await qc.cancelQueries({ queryKey: ["tasks"] });
+      const previous = qc.getQueryData<TasksQueryData>(["tasks"]);
+      qc.setQueryData<TasksQueryData>(["tasks"], (current) =>
+        setTaskArray(
+          current,
+          getTaskArray(current).map((task) =>
+            task.id === id ? { ...task, completed } : task
+          )
+        )
+      );
+      return { previous };
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previous) qc.setQueryData(["tasks"], context.previous);
+      showError("Couldn't update task — reverted");
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
+
+  function toggleCompletion(task: Task) {
+    if (!widgetMode) {
+      completeTask(task.id);
+      return;
+    }
+
+    const completed = !task.completed;
+    if (demoMode) {
+      setDemoTasks((current) =>
+        current.map((entry) => entry.id === task.id ? { ...entry, completed } : entry)
+      );
+    } else if (!task.id.startsWith("temp-")) {
+      completionMutation.mutate({ id: task.id, completed });
+    }
+  }
 
   function appendHistory(task: Task, status: "completed" | "deleted") {
     const entry: TaskHistoryEntry = {
@@ -563,7 +613,7 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
   }
 
   return (
-    <section className="card task-card" aria-labelledby="tasks-heading">
+    <section className={`card task-card${widgetMode ? " widget-task-card" : ""}`} aria-labelledby="tasks-heading">
       <h2 id="tasks-heading" className="sr-only">Tasks</h2>
 
       <div className="tasks-header">
@@ -572,15 +622,21 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
           <span className="section-subtitle">{demoMode ? "Demo" : "Synced"}</span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <button
+          {!widgetMode && <button
             className="btn"
             type="button"
             style={{ padding: "5px 10px", fontSize: 12 }}
             onClick={() => setShowHistory(true)}
           >
             History
-          </button>
-          <Odometer count={remainingCount} />
+          </button>}
+          {widgetMode ? (
+            <span className="task-widget-count tabular">
+              {remainingCount} open
+            </span>
+          ) : (
+            <Odometer count={remainingCount} />
+          )}
         </div>
       </div>
 
@@ -606,8 +662,8 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
             <li
               key={task.id}
               data-id={task.id}
-              className={`task${isDone ? " is-done" : ""}${isLifted ? " is-lifted" : ""}`}
-              onPointerDown={(e) => handlePointerDown(e, task)}
+              className={`task${isDone ? " is-done" : ""}${isLifted ? " is-lifted" : ""}${widgetMode ? " is-widget" : ""}`}
+              onPointerDown={widgetMode ? undefined : (e) => handlePointerDown(e, task)}
               onContextMenu={(e) => {
                 if (liftingId === task.id) e.preventDefault();
               }}
@@ -621,16 +677,19 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
                 <svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" /></svg>
               </div>
               <div className="task-surface">
-                <span className="task-text">{task.text}</span>
+                <span className={`task-text${task.completed ? " is-completed" : ""}`}>{task.text}</span>
+                {widgetMode && task.completed && (
+                  <span className="task-widget-status">Completed</span>
+                )}
                 <button
-                  className="task-check"
+                  className={`task-check${task.completed ? " is-checked" : ""}`}
                   type="button"
-                  aria-pressed={isDone}
-                  aria-label={`Complete task: ${task.text}`}
+                  aria-pressed={Boolean(task.completed || isDone)}
+                  aria-label={`${task.completed ? "Reopen" : "Complete"} task: ${task.text}`}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
-                    completeTask(task.id);
+                    toggleCompletion(task);
                   }}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">

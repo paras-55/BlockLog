@@ -313,7 +313,13 @@ function SvgChart({
   );
 }
 
-export default function TrendChart({ demoMode }: { demoMode: boolean }) {
+export default function TrendChart({
+  demoMode,
+  metric = "both",
+}: {
+  demoMode: boolean;
+  metric?: "both" | "steps" | "weight";
+}) {
   const qc = useQueryClient();
   const { showError } = useToast();
   const todayKey = useMemo(() => toDateKey(new Date()), []);
@@ -552,7 +558,7 @@ export default function TrendChart({ demoMode }: { demoMode: boolean }) {
 
   return (
     <>
-      {/* Weight Trend */}
+      {(metric === "both" || metric === "weight") && (
       <article className="card weight-trend-card">
         <div className="chart-header">
           <div>
@@ -656,8 +662,9 @@ export default function TrendChart({ demoMode }: { demoMode: boolean }) {
           </form>
         </div>
       </article>
+      )}
 
-      {/* Steps Trend */}
+      {(metric === "both" || metric === "steps") && (
       <article className="card">
         <div className="chart-header">
           <div>
@@ -745,6 +752,7 @@ export default function TrendChart({ demoMode }: { demoMode: boolean }) {
           </form>
         </div>
       </article>
+      )}
     </>
   );
 }

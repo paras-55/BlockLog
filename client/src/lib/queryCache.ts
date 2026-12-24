@@ -89,3 +89,10 @@ export function clearQueryCache(): void {
     // ignore
   }
 }
+
+export function clearUserQueryCache(queryClient: QueryClient): void {
+  queryClient.removeQueries({
+    predicate: (query) => query.queryKey[0] !== "me",
+  });
+  clearQueryCache();
+}

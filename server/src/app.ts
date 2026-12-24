@@ -22,6 +22,11 @@ import {
   type MetricsRouterDeps,
 } from "./routes/metrics.js";
 import { createInsightsRouter } from "./routes/insights.js";
+import {
+  createDashboardWidgetsRouter,
+  dashboardWidgetSelectionSchema,
+  type DashboardWidgetsRouterDeps,
+} from "./routes/dashboardWidgets.js";
 import { createTasksRouter, type TasksRouterDeps } from "./routes/tasks.js";
 
 export interface AppOptions {
@@ -34,6 +39,7 @@ export interface AppOptions {
   habitsDeps?: HabitsRouterDeps;
   tasksDeps?: TasksRouterDeps;
   metricsDeps?: MetricsRouterDeps;
+  dashboardWidgetsDeps?: DashboardWidgetsRouterDeps;
 }
 
 function toNumberOrNull(value: Prisma.Decimal | null): number | null {
@@ -247,6 +253,31 @@ function createDefaultAuthDeps(
           apiKeyPrefix: data.apiKeyPrefix,
         },
       });
+    },
+  };
+}
+
+function createDefaultDashboardWidgetsDeps(
+  requireAuth: ReturnType<typeof createJwtAuthMiddleware>
+): DashboardWidgetsRouterDeps {
+  return {
+    requireAuth,
+    async getWidgets(userId) {
+      const user = await defaultPrisma.user.findUnique({
+        where: { id: userId },
+        select: { dashboardWidgets: true },
+      });
+      return user
+        ? dashboardWidgetSelectionSchema.parse(user.dashboardWidgets)
+        : null;
+    },
+    async saveWidgets(userId, widgets) {
+      const user = await defaultPrisma.user.update({
+        where: { id: userId },
+        data: { dashboardWidgets: widgets },
+        select: { dashboardWidgets: true },
+      });
+      return dashboardWidgetSelectionSchema.parse(user.dashboardWidgets);
     },
   };
 }
@@ -600,6 +631,12 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(
     "/api/metrics",
     createMetricsRouter(options.metricsDeps ?? createDefaultMetricsDeps(requireJwt))
+  );
+  app.use(
+    "/api/dashboard/widgets",
+    createDashboardWidgetsRouter(
+      options.dashboardWidgetsDeps ?? createDefaultDashboardWidgetsDeps(requireJwt)
+    )
   );
   app.use("/api/insights", createInsightsRouter(requireJwt));
   app.use(

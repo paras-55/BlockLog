@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type MouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch } from "./api/client";
+import { apiFetch, syncOfflineQueue } from "./api/client";
 import HabitMatrix, { type HabitStats } from "./components/HabitMatrix";
 import TaskList from "./components/TaskList";
 import TrendChart from "./components/TrendChart";
@@ -9,6 +9,9 @@ import InsightsPanel from "./components/InsightsPanel";
 import SettingsModal from "./components/SettingsModal";
 import SplashOverlay from "./components/SplashOverlay";
 import LoginBackground from "./components/LoginBackground";
+import { useToast } from "./components/Toast";
+import { subscribeOfflineQueue } from "./lib/offlineQueue";
+import { formatSyncStatus } from "./lib/syncHealth";
 
 interface User {
   id: string;
@@ -23,6 +26,21 @@ const STORAGE_THEME_KEY = "blocklog_theme";
 
 export default function App() {
   const queryClient = useQueryClient();
+  const { showError } = useToast();
+  const [lastSyncAt, setLastSyncAt] = useState<number | null>(() =>
+    queryClient.getQueryCache().getAll().reduce<number | null>((latest, query) => {
+      if (
+        !["habits", "tasks", "metrics", "screentime", "insights"].includes(
+          String(query.queryKey[0])
+        ) ||
+        query.state.status !== "success" ||
+        query.state.dataUpdatedAt <= 0
+      ) {
+        return latest;
+      }
+      return Math.max(latest ?? 0, query.state.dataUpdatedAt);
+    }, null)
+  );
   const [showSplash, setShowSplash] = useState(true);
   const [demoMode, setDemoMode] = useState(false);
   const [isRegister, setIsRegister] = useState(false);
@@ -31,6 +49,10 @@ export default function App() {
   const [authError, setAuthError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [queuedCount, setQueuedCount] = useState(0);
+  const [isOnline, setIsOnline] = useState(() => navigator.onLine);
+  const [isRetryingSync, setIsRetryingSync] = useState(false);
+  const [queryRevision, setQueryRevision] = useState(0);
   const [stats, setStats] = useState<HabitStats>({ todayPct: 0, streak: 0, monthPct: 0 });
   const [theme, setTheme] = useState<"light" | "dark">(() =>
     document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light"
@@ -38,6 +60,33 @@ export default function App() {
 
   const handleStatsChange = useCallback((next: HabitStats) => setStats(next), []);
   const handleSplashDone = useCallback(() => setShowSplash(false), []);
+
+  useEffect(() => {
+    const unsubscribeQueue = subscribeOfflineQueue(setQueuedCount);
+    const updateOnline = () => setIsOnline(navigator.onLine);
+    const unsubscribeQueries = queryClient.getQueryCache().subscribe((event) => {
+      setQueryRevision((revision) => revision + 1);
+      if (
+        event.type === "updated" &&
+        event.action.type === "success" &&
+        !event.action.manual &&
+        ["habits", "tasks", "metrics", "screentime", "insights"].includes(
+          String(event.query.queryKey[0])
+        )
+      ) {
+        setLastSyncAt(event.query.state.dataUpdatedAt);
+      }
+    });
+
+    window.addEventListener("online", updateOnline);
+    window.addEventListener("offline", updateOnline);
+    return () => {
+      unsubscribeQueue();
+      unsubscribeQueries();
+      window.removeEventListener("online", updateOnline);
+      window.removeEventListener("offline", updateOnline);
+    };
+  }, [queryClient]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -139,6 +188,32 @@ export default function App() {
     },
     enabled: !demoMode,
   });
+
+  const metricsData = queryClient.getQueryData<{
+    steps?: { date: string }[];
+  }>(["metrics"]);
+  const screenTimeData = queryClient.getQueryData<{ date: string }[]>(["screentime"]);
+  const latestDate = (dates: string[]) => dates.sort((a, b) => b.localeCompare(a))[0] ?? "None";
+  const lastStepsDate = latestDate((metricsData?.steps ?? []).map((entry) => entry.date));
+  const lastScreenTimeDate = latestDate((screenTimeData ?? []).map((entry) => entry.date));
+  const syncStatus = formatSyncStatus({
+    online: isOnline,
+    queuedCount,
+    lastSyncAt,
+  });
+  void queryRevision;
+
+  async function handleRetrySync() {
+    setIsRetryingSync(true);
+    try {
+      await syncOfflineQueue();
+      await queryClient.invalidateQueries({ refetchType: "active" });
+    } catch {
+      showError("Couldn't retry sync");
+    } finally {
+      setIsRetryingSync(false);
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -285,8 +360,30 @@ export default function App() {
 
         <footer className="footer">
           <div className="sync-status">
-            <span className={`status-dot${demoMode ? "" : " is-ok"}`} />
-            <span>{demoMode ? "Demo mode (local only)" : `Synced · ${user?.email}`}</span>
+            <span className={`status-dot${demoMode ? "" : isOnline && queuedCount === 0 ? " is-ok" : " is-err"}`} />
+            {demoMode ? (
+              <span>Demo mode (local only)</span>
+            ) : (
+              <>
+                <span
+                  className={`sync-health-badge${isOnline && queuedCount === 0 ? " is-ok" : ""}`}
+                  title={`Steps last recorded: ${lastStepsDate}\nScreen Time last recorded: ${lastScreenTimeDate}`}
+                >
+                  {syncStatus}
+                </span>
+                {queuedCount > 0 && (
+                  <button
+                    className="sync-retry"
+                    type="button"
+                    onClick={() => void handleRetrySync()}
+                    disabled={isRetryingSync}
+                    aria-label={`Retry sync of ${queuedCount} queued changes`}
+                  >
+                    {isRetryingSync ? "Retrying..." : "Retry"}
+                  </button>
+                )}
+              </>
+            )}
           </div>
           <div className="footer-actions">
             <button className="btn btn-ghost" type="button" onClick={() => queryClient.invalidateQueries()}>

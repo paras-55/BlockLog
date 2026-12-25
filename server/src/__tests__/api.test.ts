@@ -332,6 +332,13 @@ describe("Auth & API key routes", () => {
     expect(res.body.error).toBe("Authentication required");
   });
 
+  it("requires authentication for full data export", async () => {
+    const res = await request(createApp()).get("/api/export");
+
+    expect(res.status).toBe(401);
+    expect(res.body.error).toBe("Authentication required");
+  });
+
   it("registers, fetches /me, logs out, and rejects unauthenticated access", async () => {
     const { app } = createInMemoryApp();
     const agent = request.agent(app);

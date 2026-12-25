@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../api/client";
 import { useToast } from "./Toast";
+import { restoreAtIndex } from "../lib/undoState";
 
 interface Point {
   date: string;
@@ -16,6 +17,13 @@ interface MetricsResponse {
 }
 
 type RangeKey = "30" | "90" | "all";
+const WEIGHT_UNDO_MS = 4500;
+
+interface PendingWeightDelete {
+  entry: { date: string; weightKg: number };
+  index: number;
+  timerId: number;
+}
 
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);
@@ -315,7 +323,8 @@ function SvgChart({
 
 export default function TrendChart({ demoMode }: { demoMode: boolean }) {
   const qc = useQueryClient();
-  const { showError } = useToast();
+  const { showError, showToast } = useToast();
+  const pendingWeightDeletes = useRef<Record<string, PendingWeightDelete>>({});
   const todayKey = useMemo(() => toDateKey(new Date()), []);
   const [weightRange, setWeightRange] = useState<RangeKey>("30");
   const [stepsRange, setStepsRange] = useState<RangeKey>("30");
@@ -445,21 +454,96 @@ export default function TrendChart({ demoMode }: { demoMode: boolean }) {
   });
 
   const delWeight = useMutation({
-    mutationFn: (date: string) => apiFetch<void>(`/api/metrics/weights/${date}`, { method: "DELETE" }),
-    onMutate: async (date) => {
-      await qc.cancelQueries({ queryKey: ["metrics"] });
-      const previous = qc.getQueryData<MetricsResponse>(["metrics"]);
-      qc.setQueryData<MetricsResponse>(["metrics"], (prev) => {
-        if (!prev) return prev;
-        return { ...prev, weights: prev.weights.filter((x) => x.date !== date) };
-      });
-      return { previous };
-    },
-    onError: (_err, _date, context) => {
-      if (context?.previous) qc.setQueryData(["metrics"], context.previous);
+    mutationFn: ({ date }: PendingWeightDelete["entry"] & { index: number }) =>
+      apiFetch<void>(`/api/metrics/weights/${date}`, { method: "DELETE" }),
+    onError: (_err, { date, index, weightKg }) => {
+      qc.setQueryData<MetricsResponse>(["metrics"], (prev) =>
+        prev
+          ? {
+              ...prev,
+              weights: restoreAtIndex(prev.weights, { date, weightKg }, index, (item) => item.date),
+            }
+          : prev
+      );
       showError("Couldn't delete weight entry — reverted");
     },
   });
+
+  useEffect(() => {
+    const commitPendingDeletes = () => {
+      Object.values(pendingWeightDeletes.current).forEach(({ entry, index, timerId }) => {
+        window.clearTimeout(timerId);
+        if (!demoMode) {
+          delWeight.mutate({ ...entry, index });
+        }
+      });
+      pendingWeightDeletes.current = {};
+    };
+    window.addEventListener("pagehide", commitPendingDeletes);
+    return () => {
+      window.removeEventListener("pagehide", commitPendingDeletes);
+      commitPendingDeletes();
+    };
+  }, [demoMode]);
+
+  function deleteWeightWithUndo(date: string) {
+    const current = demoMode ? demoData.weights : qc.getQueryData<MetricsResponse>(["metrics"])?.weights ?? [];
+    const index = current.findIndex((entry) => entry.date === date);
+    const weight = current[index];
+    if (!weight) return;
+
+    const entry = { date, weightKg: Number(weight.weightKg) };
+    if (demoMode) {
+      setDemoData((prev) => ({
+        ...prev,
+        weights: prev.weights.filter((item) => item.date !== date),
+      }));
+    } else {
+      qc.setQueryData<MetricsResponse>(["metrics"], (prev) =>
+        prev ? { ...prev, weights: prev.weights.filter((item) => item.date !== date) } : prev
+      );
+    }
+
+    const existing = pendingWeightDeletes.current[date];
+    if (existing) window.clearTimeout(existing.timerId);
+    const timerId = window.setTimeout(() => {
+      const pending = pendingWeightDeletes.current[date];
+      delete pendingWeightDeletes.current[date];
+      if (!demoMode && pending) {
+        delWeight.mutate({ ...pending.entry, index: pending.index });
+      }
+    }, WEIGHT_UNDO_MS);
+    pendingWeightDeletes.current[date] = { entry, index, timerId };
+
+    showToast({
+      message: "Weight entry deleted",
+      kind: "undo",
+      durationMs: WEIGHT_UNDO_MS,
+      onUndo: () => {
+        const pending = pendingWeightDeletes.current[date];
+        if (!pending) return;
+        window.clearTimeout(pending.timerId);
+        delete pendingWeightDeletes.current[date];
+
+        if (demoMode) {
+          setDemoData((prev) => ({
+            ...prev,
+            weights: restoreAtIndex(prev.weights, entry, index, (item) => item.date),
+          }));
+        } else {
+          qc.setQueryData<MetricsResponse>(["metrics"], (prev) =>
+            prev
+              ? {
+                  ...prev,
+                  weights: restoreAtIndex(prev.weights, entry, index, (item) => item.date),
+                }
+              : prev
+          );
+          putWeight.mutate(entry);
+        }
+      },
+    });
+  }
 
   const putSteps = useMutation({
     mutationFn: ({ date, steps }: { date: string; steps: number }) =>
@@ -624,11 +708,7 @@ export default function TrendChart({ demoMode }: { demoMode: boolean }) {
               className="btn-ghost"
               type="button"
               onClick={() => {
-                if (demoMode) {
-                  setDemoData((p) => ({ ...p, weights: p.weights.filter((x) => x.date !== activeWeightSel.date) }));
-                } else {
-                  delWeight.mutate(activeWeightSel.date);
-                }
+                deleteWeightWithUndo(activeWeightSel.date);
                 setSelectedWeightDate(null);
               }}
             >

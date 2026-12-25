@@ -57,7 +57,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
       setToast({ id, message, kind, onUndo });
 
-      const timeout = durationMs ?? (kind === "undo" ? 4000 : 3200);
+      const timeout = durationMs ?? (kind === "undo" ? 4500 : 3200);
       timerRef.current = window.setTimeout(() => {
         setToast((curr) => (curr?.id === id ? null : curr));
         timerRef.current = null;

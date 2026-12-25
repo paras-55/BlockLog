@@ -8,6 +8,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../api/client";
 import { useToast } from "./Toast";
+import { restoreAtIndex } from "../lib/undoState";
 
 interface Task {
   id: string;
@@ -37,7 +38,7 @@ const SWIPE_CLAMP = 120;
 const SWIPE_THRESHOLD = 64;
 const GESTURE_THRESHOLD = 6;
 const HOLD_DELAY_MS = 220;
-const UNDO_WINDOW_MS = 4000;
+const UNDO_WINDOW_MS = 4500;
 
 function loadHistory(): TaskHistoryEntry[] {
   try {
@@ -126,6 +127,7 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
   const { showToast, showError } = useToast();
   const listRef = useRef<HTMLUListElement>(null);
   const pendingDeletesRef = useRef({} as Record<string, PendingDelete>);
+  const completionTimersRef = useRef(new Set<number>());
 
   const [text, setText] = useState("");
   const [completingIds, setCompletingIds] = useState<Set<string>>(new Set());
@@ -259,6 +261,8 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
     return () => {
       window.removeEventListener("pagehide", flushPending);
       flushPending();
+      completionTimersRef.current.forEach((timerId) => window.clearTimeout(timerId));
+      completionTimersRef.current.clear();
     };
   }, [demoMode]);
 
@@ -282,11 +286,7 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
     delete pendingDeletesRef.current[id];
 
     const restoreInto = (list: Task[]) => {
-      if (list.some((t) => t.id === entry.task.id)) return list;
-      const copy = [...list];
-      const insertAt = Math.max(0, Math.min(entry.index, copy.length));
-      copy.splice(insertAt, 0, entry.task);
-      return copy;
+      return restoreAtIndex(list, entry.task, entry.index, (task) => task.id);
     };
 
     if (demoMode) {
@@ -343,7 +343,11 @@ export default function TaskList({ demoMode }: { demoMode: boolean }) {
   function completeTask(id: string) {
     if (completingIds.has(id)) return;
     setCompletingIds((prev) => new Set(prev).add(id));
-    window.setTimeout(() => commitRemoveWithUndo(id, "complete"), 550);
+    const timerId = window.setTimeout(() => {
+      completionTimersRef.current.delete(timerId);
+      commitRemoveWithUndo(id, "complete");
+    }, 550);
+    completionTimersRef.current.add(timerId);
   }
 
   function handlePointerDown(e: ReactPointerEvent<HTMLLIElement>, task: Task) {

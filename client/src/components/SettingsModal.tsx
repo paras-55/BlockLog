@@ -2,57 +2,25 @@ import { useRef, useState, type ChangeEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../api/client";
 import { useToast } from "./Toast";
+import {
+  formatBackupCsv,
+  formatBackupJson,
+  type BackupPayload,
+} from "../lib/exportFormatting";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
 
-interface BackupHabit {
-  id: string;
+interface ImportHabit {
   name: string;
-  sortOrder?: number;
-  archived?: boolean;
-  logs?: string[];
+  logs?: (string | { date: string; completed?: boolean })[];
 }
 
-interface BackupTask {
-  id: string;
-  text: string;
-  completed?: boolean;
-  sortOrder?: number;
-}
-
-interface BackupPayload {
-  version: 1;
-  exportedAt: string;
-  habits: BackupHabit[];
-  tasks: BackupTask[];
-  weights: { date: string; weightKg: number }[];
-  steps: { date: string; steps: number }[];
-  goals: {
-    weightGoalKg: number | null;
-    stepsGoal: number | null;
-  };
-}
-
-interface HabitsApiResponse {
-  habits: BackupHabit[];
-  logs?: Record<string, string[]>;
-}
-
-interface TasksApiResponse {
-  tasks: BackupTask[];
-}
-
-interface MetricsApiResponse {
-  weights: { date: string; weightKg: number }[];
-  steps: { date: string; steps: number }[];
-  weightGoalKg: number | null;
-  stepsGoal: number | null;
+interface ImportPayload extends Partial<Omit<BackupPayload, "habits">> {
+  habits?: ImportHabit[];
 }
 
 function todayKey(): string {
-  const d = new Date();
-  const p = (n: number) => (n < 10 ? `0${n}` : String(n));
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return new Date().toISOString().slice(0, 10);
 }
 
 function triggerDownload(filename: string, content: string, mime: string) {
@@ -65,13 +33,6 @@ function triggerDownload(filename: string, content: string, mime: string) {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
-}
-
-function escapeCsv(val: string | number | null | undefined): string {
-  if (val === null || val === undefined) return "";
-  const str = String(val);
-  if (/[",\n\r]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
-  return str;
 }
 
 export default function SettingsModal({
@@ -105,43 +66,7 @@ export default function SettingsModal({
   }
 
   async function fetchFullBackup(): Promise<BackupPayload> {
-    const end = todayKey();
-    const [habitsRes, tasksRes, metricsRes] = await Promise.all([
-      apiFetch<HabitsApiResponse | BackupHabit[]>(`/api/habits?from=2020-01-01&to=${end}`),
-      apiFetch<TasksApiResponse | BackupTask[]>("/api/tasks"),
-      apiFetch<MetricsApiResponse>(`/api/metrics?from=2020-01-01&to=${end}`),
-    ]);
-
-    const rawHabits = Array.isArray(habitsRes) ? habitsRes : habitsRes.habits ?? [];
-    const logsMap = !Array.isArray(habitsRes) && habitsRes.logs ? habitsRes.logs : null;
-    const habits: BackupHabit[] = rawHabits.map((h) => ({
-      id: h.id,
-      name: h.name,
-      sortOrder: h.sortOrder,
-      archived: h.archived,
-      logs: logsMap ? logsMap[h.id] ?? [] : h.logs ?? [],
-    }));
-
-    const tasks = Array.isArray(tasksRes) ? tasksRes : tasksRes.tasks ?? [];
-
-    return {
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      habits,
-      tasks,
-      weights: (metricsRes.weights ?? []).map((w) => ({
-        date: w.date,
-        weightKg: Number(w.weightKg),
-      })),
-      steps: (metricsRes.steps ?? []).map((s) => ({
-        date: s.date,
-        steps: Number(s.steps),
-      })),
-      goals: {
-        weightGoalKg: metricsRes.weightGoalKg ?? null,
-        stepsGoal: metricsRes.stepsGoal ?? null,
-      },
-    };
+    return apiFetch<BackupPayload>("/api/export");
   }
 
   async function handleExportJson() {
@@ -150,7 +75,7 @@ export default function SettingsModal({
       const payload = await fetchFullBackup();
       triggerDownload(
         `blocklog-backup-${todayKey()}.json`,
-        JSON.stringify(payload, null, 2),
+        formatBackupJson(payload),
         "application/json"
       );
       showToast({ message: "JSON backup exported", kind: "info" });
@@ -165,50 +90,9 @@ export default function SettingsModal({
     setBusyAction("csv");
     try {
       const payload = await fetchFullBackup();
-      const dateSet = new Set<string>();
-      const weightByDate = new Map<string, number>();
-      const stepsByDate = new Map<string, number>();
-      const habitLogsById = new Map<string, Set<string>>();
-
-      for (const w of payload.weights) {
-        dateSet.add(w.date);
-        weightByDate.set(w.date, w.weightKg);
-      }
-      for (const s of payload.steps) {
-        dateSet.add(s.date);
-        stepsByDate.set(s.date, s.steps);
-      }
-      for (const h of payload.habits) {
-        const set = new Set(h.logs ?? []);
-        habitLogsById.set(h.id, set);
-        set.forEach((d) => dateSet.add(d));
-      }
-
-      const sortedDates = Array.from(dateSet).sort((a, b) => a.localeCompare(b));
-      const headers = [
-        "date",
-        "weight_kg",
-        "steps",
-        ...payload.habits.map((h) => h.name),
-      ];
-
-      const rows = [
-        headers.map(escapeCsv).join(","),
-        ...sortedDates.map((d) =>
-          [
-            d,
-            weightByDate.get(d) ?? "",
-            stepsByDate.get(d) ?? "",
-            ...payload.habits.map((h) => (habitLogsById.get(h.id)?.has(d) ? 1 : 0)),
-          ]
-            .map(escapeCsv)
-            .join(",")
-        ),
-      ];
-
       triggerDownload(
         `blocklog-export-${todayKey()}.csv`,
-        rows.join("\n"),
+        formatBackupCsv(payload),
         "text/csv;charset=utf-8"
       );
       showToast({ message: "CSV exported", kind: "info" });
@@ -227,7 +111,7 @@ export default function SettingsModal({
     setBusyAction("import");
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text) as Partial<BackupPayload>;
+      const parsed = JSON.parse(text) as ImportPayload;
       if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.habits)) {
         showError("Invalid backup JSON file");
         return;
@@ -261,15 +145,26 @@ export default function SettingsModal({
         }
       }
 
+      for (const entry of parsed.screenTime ?? []) {
+        if (entry?.date && Number.isInteger(entry.minutes)) {
+          await apiFetch("/api/metrics/screentime", {
+            method: "POST",
+            body: JSON.stringify(entry),
+          });
+        }
+      }
+
       for (const h of parsed.habits) {
         if (!h?.name) continue;
-        const createdRes = await apiFetch<BackupHabit | { habit: BackupHabit }>("/api/habits", {
+        const createdRes = await apiFetch<{ id: string } | { habit: { id: string } }>("/api/habits", {
           method: "POST",
           body: JSON.stringify({ name: h.name }),
         });
         const created = "habit" in createdRes ? createdRes.habit : createdRes;
         if (created?.id && Array.isArray(h.logs)) {
-          for (const date of h.logs) {
+          for (const log of h.logs) {
+            const date = typeof log === "string" ? log : log.completed === false ? null : log.date;
+            if (!date) continue;
             await apiFetch(`/api/habits/${created.id}/logs/${date}`, {
               method: "PUT",
               body: JSON.stringify({ completed: true }),

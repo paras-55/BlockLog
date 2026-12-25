@@ -444,15 +444,37 @@ export default function HabitMatrix({
 
   function handleToggle(id: string, date: string, currentlyDone: boolean) {
     if (id.startsWith("temp-")) return;
+    const shouldOfferUndo = date === todayKey && currentlyDone;
     if (demoMode) {
       setDemoHabits((prev) =>
         prev.map((h) =>
           h.id === id ? { ...h, logs: setDateInList(h.logs, date, !currentlyDone) } : h
         )
       );
+      if (shouldOfferUndo) {
+        showToast({
+          message: "Today's habit unchecked",
+          kind: "undo",
+          durationMs: 4500,
+          onUndo: () =>
+            setDemoHabits((prev) =>
+              prev.map((h) =>
+                h.id === id ? { ...h, logs: setDateInList(h.logs, date, true) } : h
+              )
+            ),
+        });
+      }
       return;
     }
     toggleMutation.mutate({ id, date, completed: !currentlyDone });
+    if (shouldOfferUndo) {
+      showToast({
+        message: "Today's habit unchecked",
+        kind: "undo",
+        durationMs: 4500,
+        onUndo: () => toggleMutation.mutate({ id, date, completed: true }),
+      });
+    }
   }
 
   function handleHabitNamePointerDown(e: ReactPointerEvent<HTMLSpanElement>, habit: Habit) {

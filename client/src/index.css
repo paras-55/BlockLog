@@ -1744,12 +1744,30 @@ tr.is-habit-lifted {
 }
 
 /* === TOAST === */
-.task-toast {
+.task-toast-layer {
   position: fixed;
-  left: 50%;
   bottom: calc(88px + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
   z-index: 1000;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+}
+
+.task-toast-layer.is-dragging { transition: none; }
+
+.task-toast-layer.is-dismissing {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.task-toast {
+  pointer-events: auto;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -1766,8 +1784,16 @@ tr.is-habit-lifted {
 }
 
 @media (max-width: 700px) {
+  .task-toast-layer {
+    left: 16px;
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+
   .task-toast {
-    bottom: calc(132px + env(safe-area-inset-bottom, 0px));
+    width: 100%;
+    max-width: none;
+    justify-content: space-between;
   }
 }
 
@@ -1789,8 +1815,8 @@ tr.is-habit-lifted {
 .task-toast-undo:hover { background: rgba(74, 222, 128, 0.12); }
 
 @keyframes toast-in {
-  from { opacity: 0; transform: translate(-50%, 10px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 /* === LOGIN BACKGROUND === */
